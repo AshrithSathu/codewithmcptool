@@ -1,0 +1,30 @@
+export type IntegrationName = "postgres" | "mysql" | "convex";
+
+export interface TenantConfig {
+  workspaceId: string;
+  enabledIntegrations: IntegrationName[];
+  limits: {
+    queryMaxLimit: number;
+    queryTimeoutMs: number;
+  };
+}
+
+export function getEnvTenantConfig(): TenantConfig {
+  return {
+    workspaceId: getWorkspaceIdPlaceholder(),
+    enabledIntegrations: ["postgres", "mysql", "convex"],
+    limits: {
+      queryMaxLimit: readPositiveIntegerEnv("QUERY_MAX_LIMIT", 10_000),
+      queryTimeoutMs: readPositiveIntegerEnv("QUERY_TIMEOUT_MS", 30_000),
+    },
+  };
+}
+
+export function getWorkspaceIdPlaceholder() {
+  return process.env.WORKSPACE_ID?.trim() || "v1-env";
+}
+
+function readPositiveIntegerEnv(name: string, fallback: number) {
+  const value = Number.parseInt(process.env[name] ?? "", 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}

@@ -1,0 +1,29 @@
+import type { Integration } from "./types.js";
+import { postgresIntegration } from "./postgres/index.js";
+import { mysqlIntegration } from "./mysql/index.js";
+import { convexIntegration } from "./convex/index.js";
+
+export const integrations: Integration[] = [
+  postgresIntegration,
+  mysqlIntegration,
+  convexIntegration,
+];
+
+export async function closeIntegrations() {
+  for (const integration of [...integrations].reverse()) {
+    try {
+      await integration.close();
+      console.log(
+        JSON.stringify({ event: "integration_closed", integration: integration.name }),
+      );
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "integration_close_failed",
+          integration: integration.name,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
+}
