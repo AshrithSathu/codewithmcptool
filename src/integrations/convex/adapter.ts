@@ -1,4 +1,5 @@
 import { ConvexHttpClient } from "convex/browser";
+import { version as convexVersion } from "convex";
 import { anyApi } from "convex/server";
 import { isConvexAdminConfigured, isConvexConfigured, type ConvexConfig } from "./config.js";
 
@@ -60,7 +61,7 @@ export async function fetchConvexDeployment(
   }
 
   if (!headers.has("Convex-Client")) {
-    headers.set("Convex-Client", "npm-mcp-saas");
+    headers.set("Convex-Client", `npm-cli-${convexVersion}`);
   }
 
   const response = await fetch(new URL(resource, config.deploymentUrl), {
