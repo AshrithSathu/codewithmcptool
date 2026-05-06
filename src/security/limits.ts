@@ -1,4 +1,4 @@
-export const DEFAULT_QUERY_MAX_LIMIT = 10_000;
+export const DEFAULT_QUERY_MAX_LIMIT = 10_00;
 export const DEFAULT_QUERY_TIMEOUT_MS = 30_000;
 export const DEFAULT_PORT = 8080;
 
