@@ -65,6 +65,7 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `datafast_analytics_timeseries` | Get analytics metrics over time. |
 | `datafast_analytics_breakdown` | Get ranked breakdowns for pages, referrers, countries, campaigns, goals, and more. |
 | `datafast_realtime` | Get realtime visitor count. |
+| `datafast_realtime_map` | Get active visitors, recent events, and recent payments for the realtime map. |
 | `datafast_visitors` | Search visitors by behavior, source, device, location, campaign, or customer status. |
 | `datafast_visitor` | Get one visitor profile and activity details. |
 | `datafast_goals` | List custom goals for a website. |
@@ -73,6 +74,9 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `datafast_alert_history` | Get alert history for a website. |
 | `datafast_funnels` | List funnels for a website. |
 | `datafast_funnel` | Get one funnel. |
+| `datafast_team` | List website team members. |
+| `datafast_api_keys` | List website API key metadata with key values redacted. |
+| `datafast_access_tokens` | List account access token metadata with token values redacted. |
 
 ## Quick Start
 

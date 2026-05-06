@@ -125,6 +125,30 @@ describe("datafast adapter", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test("maps remaining read-only admin endpoints", async () => {
+    mockSuccess([]);
+    await createAdapter().listTeam();
+    expect(lastFetchCall().url.pathname).toBe("/api/v1/admin/websites/website_123/team");
+
+    mockSuccess([]);
+    await createAdapter().listApiKeys();
+    expect(lastFetchCall().url.pathname).toBe("/api/v1/admin/websites/website_123/apikeys");
+
+    mockSuccess([]);
+    await createAdapter().listAccessTokens();
+    expect(lastFetchCall().url.pathname).toBe("/api/v1/admin/access-tokens");
+  });
+
+  test("maps realtime map endpoint", async () => {
+    mockSuccess({ recentPayments: [] });
+
+    await createAdapter().getRealtimeMap();
+
+    const { url } = lastFetchCall();
+    expect(url.pathname).toBe("/api/v1/analytics/realtime/map");
+    expect(url.searchParams.get("websiteId")).toBe("website_123");
+  });
+
   test("throws API error messages", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(

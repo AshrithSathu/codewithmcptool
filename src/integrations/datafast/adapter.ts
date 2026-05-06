@@ -75,6 +75,7 @@ export interface DatafastAdapter {
   getRevenueSummary(input: DatafastRangeInput): Promise<unknown>;
   getBreakdown(breakdown: DatafastBreakdown, input: DatafastRangeInput): Promise<unknown>;
   getRealtime(websiteId?: string): Promise<unknown>;
+  getRealtimeMap(websiteId?: string): Promise<unknown>;
   listVisitors(input: DatafastVisitorListInput): Promise<unknown>;
   getVisitor(visitorId: string, websiteId?: string): Promise<unknown>;
   listGoals(websiteId?: string): Promise<unknown>;
@@ -83,6 +84,9 @@ export interface DatafastAdapter {
   getAlertHistory(websiteId?: string): Promise<unknown>;
   listFunnels(websiteId?: string): Promise<unknown>;
   getFunnel(funnelId: string, websiteId?: string): Promise<unknown>;
+  listTeam(websiteId?: string): Promise<unknown>;
+  listApiKeys(websiteId?: string): Promise<unknown>;
+  listAccessTokens(): Promise<unknown>;
   healthCheck(): Promise<boolean>;
   close(): Promise<void>;
 }
@@ -208,6 +212,10 @@ export function createDatafastAdapter(config: DatafastConfig): DatafastAdapter {
       return requestJson("/api/v1/analytics/realtime", { websiteId: withWebsite({ websiteId }) });
     },
 
+    getRealtimeMap(websiteId) {
+      return requestJson("/api/v1/analytics/realtime/map", { websiteId: withWebsite({ websiteId }) });
+    },
+
     async listVisitors(input) {
       return requestJson("/api/v1/visitors", {
         ...(await rangeParams(input)),
@@ -262,6 +270,18 @@ export function createDatafastAdapter(config: DatafastConfig): DatafastAdapter {
 
     getFunnel(funnelId, websiteId) {
       return requestJson(websitePath(websiteId, `/funnels/${encodeURIComponent(funnelId)}`));
+    },
+
+    listTeam(websiteId) {
+      return requestJson(websitePath(websiteId, "/team"));
+    },
+
+    listApiKeys(websiteId) {
+      return requestJson(websitePath(websiteId, "/apikeys"));
+    },
+
+    listAccessTokens() {
+      return requestJson("/api/v1/admin/access-tokens");
     },
 
     async healthCheck() {
