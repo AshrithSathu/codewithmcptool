@@ -4,7 +4,7 @@ import type { TenantConfig } from "../src/tenants/tenant-config.js";
 
 const tenantConfig: TenantConfig = {
   workspaceId: "test",
-  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb"],
+  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "datafast"],
   limits: {
     queryMaxLimit: 100,
     queryTimeoutMs: 1_000,
@@ -74,5 +74,18 @@ describe("resolveRequestIntegrationNames", () => {
         tenantConfig,
       ),
     ).toEqual(["mongodb"]);
+  });
+
+  test("enables datafast from request headers", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "datafast",
+          "x-datafast-token": "dft_test",
+          "x-datafast-website-id": "website_123",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["datafast"]);
   });
 });

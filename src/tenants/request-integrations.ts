@@ -1,4 +1,5 @@
 import { isConvexConfigured, loadConvexConfigFromHeaders } from "../integrations/convex/config.js";
+import { isDatafastConfigured, loadDatafastConfigFromHeaders } from "../integrations/datafast/config.js";
 import { isMysqlConfigured, loadMysqlConfigFromHeaders } from "../integrations/mysql/config.js";
 import { isMongodbConfigured, loadMongodbConfigFromHeaders } from "../integrations/mongodb/config.js";
 import { isPostgresConfigured, loadPostgresConfigFromHeaders } from "../integrations/postgres/config.js";
@@ -7,7 +8,7 @@ import { isRedisConfigured, loadRedisConfigFromHeaders } from "../integrations/r
 import { getHeader, type HeaderRecord } from "../server/request-context.js";
 import type { IntegrationName, TenantConfig } from "./tenant-config.js";
 
-const integrationNames: IntegrationName[] = ["postgres", "mysql", "convex", "posthog", "redis", "mongodb"];
+const integrationNames: IntegrationName[] = ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "datafast"];
 
 export function resolveRequestIntegrationNames(
   headers: HeaderRecord | undefined,
@@ -45,6 +46,8 @@ function getConfiguredIntegrationNames(headers: HeaderRecord | undefined): Integ
         return isRedisConfigured(loadRedisConfigFromHeaders(headers));
       case "mongodb":
         return isMongodbConfigured(loadMongodbConfigFromHeaders(headers));
+      case "datafast":
+        return isDatafastConfigured(loadDatafastConfigFromHeaders(headers));
     }
   });
 }

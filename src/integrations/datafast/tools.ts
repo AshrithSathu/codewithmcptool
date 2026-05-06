@@ -1,0 +1,96 @@
+import { z } from "zod/v3";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { auditToolCall, jsonContent } from "../../server/response.js";
+import { getToolRequestHeaders, type McpToolExtra } from "../../server/request-context.js";
+import { redactSecrets } from "../../security/redaction.js";
+import { getWorkspaceIdPlaceholder } from "../../tenants/tenant-config.js";
+import {
+  createDatafastAdapter,
+  type DatafastAdapter,
+  type DatafastBreakdown,
+  type DatafastRangeInput,
+  type DatafastTimeseriesInput,
+  type DatafastVisitorListInput,
+} from "./adapter.js";
+import { loadDatafastConfigFromHeaders, type DatafastConfig } from "./config.js";
+
+const breakdownSchema = z.enum([
+  "pages",
+  "referrers",
+  "countries",
+  "regions",
+  "cities",
+  "browsers",
+  "devices",
+  "os",
+  "campaigns",
+  "goals",
+  "hostnames",
+  "metadata",
+]);
+
+const rangeSchema = {
+  websiteId: z.string().optional().describe("Website ID. Required with dft_ account tokens unless X-DataFast-Website-Id is set."),
+  startAt: z.string().optional().describe("Optional range start, e.g. 2026-05-01 or 2026-05-01T00:00:00Z."),
+  endAt: z.string().optional().describe("Optional range end. Must be paired with startAt by DataFast."),
+  timezone: z.string().optional().describe("Optional IANA timezone, e.g. America/New_York."),
+  fields: z.string().optional().describe("Optional comma-separated fields to include."),
+  limit: z.number().int().positive().max(250).optional().describe("Max results. Capped by X-DataFast-Max-Results."),
+  offset: z.number().int().nonnegative().optional().describe("Pagination offset."),
+};
+
+export function registerDatafastTools(server: McpServer, defaultConfig: DatafastConfig) {
+  registerDatafastSimpleTool(server, "datafast_account", "[DataFast] Get authenticated account metadata.", {}, (args, adapter) => adapter.getAccount());
+  registerDatafastSimpleTool(server, "datafast_websites", "[DataFast] List websites visible to the token.", {}, (args, adapter) => adapter.listWebsites());
+  registerDatafastSimpleTool(server, "datafast_website", "[DataFast] Get one website's settings.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getWebsite(args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_analytics_overview", "[DataFast] Get aggregate analytics metrics such as visitors, sessions, revenue, and conversion rate.", rangeSchema, (args: DatafastRangeInput, adapter) => adapter.getOverview(args));
+  registerDatafastSimpleTool(server, "datafast_analytics_timeseries", "[DataFast] Get analytics metrics over time.", { ...rangeSchema, interval: z.enum(["hour", "day", "week", "month"]).optional() }, (args: DatafastTimeseriesInput, adapter) => adapter.getTimeseries(args));
+  registerDatafastSimpleTool(server, "datafast_analytics_breakdown", "[DataFast] Get ranked analytics breakdowns for pages, referrers, countries, campaigns, goals, and more.", { ...rangeSchema, breakdown: breakdownSchema }, (args: DatafastRangeInput & { breakdown: DatafastBreakdown }, adapter) => adapter.getBreakdown(args.breakdown, args));
+  registerDatafastSimpleTool(server, "datafast_realtime", "[DataFast] Get realtime visitor count.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getRealtime(args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_visitors", "[DataFast] Search visitors by page, goal, source, device, location, campaign, or customer status.", { ...rangeSchema, visitedPage: z.string().optional(), visitedPageContains: z.string().optional(), completedGoal: z.string().optional(), country: z.string().optional(), region: z.string().optional(), city: z.string().optional(), browser: z.string().optional(), os: z.string().optional(), device: z.string().optional(), referrer: z.string().optional(), hostname: z.string().optional(), utmSource: z.string().optional(), utmMedium: z.string().optional(), utmCampaign: z.string().optional(), utmTerm: z.string().optional(), utmContent: z.string().optional(), ref: z.string().optional(), source: z.string().optional(), via: z.string().optional(), isCustomer: z.boolean().optional() }, (args: DatafastVisitorListInput, adapter) => adapter.listVisitors(args));
+  registerDatafastSimpleTool(server, "datafast_visitor", "[DataFast] Get one visitor profile and activity details.", { visitorId: z.string().min(1), websiteId: z.string().optional() }, (args: { visitorId: string; websiteId?: string }, adapter) => adapter.getVisitor(args.visitorId, args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_goals", "[DataFast] List custom goals for a website.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.listGoals(args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_alerts", "[DataFast] List alerts for a website.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.listAlerts(args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_alert", "[DataFast] Get one alert.", { alertId: z.string().min(1), websiteId: z.string().optional() }, (args: { alertId: string; websiteId?: string }, adapter) => adapter.getAlert(args.alertId, args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_alert_history", "[DataFast] Get alert history for a website.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getAlertHistory(args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_funnels", "[DataFast] List funnels for a website.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.listFunnels(args.websiteId));
+  registerDatafastSimpleTool(server, "datafast_funnel", "[DataFast] Get one funnel.", { funnelId: z.string().min(1), websiteId: z.string().optional() }, (args: { funnelId: string; websiteId?: string }, adapter) => adapter.getFunnel(args.funnelId, args.websiteId));
+
+  void defaultConfig;
+}
+
+function registerDatafastSimpleTool<TArgs>(
+  server: McpServer,
+  toolName: string,
+  description: string,
+  inputSchema: z.ZodRawShape,
+  handler: (args: TArgs, adapter: DatafastAdapter) => Promise<unknown>,
+) {
+  server.registerTool(toolName, { description, inputSchema }, async (args, extra) => {
+    const startedAt = Date.now();
+    let success = false;
+    let adapter: DatafastAdapter | null = null;
+
+    try {
+      adapter = createDatafastAdapter(loadDatafastConfigFromHeaders(getToolRequestHeaders(extra as McpToolExtra)));
+      const result = await handler(args as TArgs, adapter);
+      success = true;
+      return jsonContent({ ok: true, engine: "datafast", result: redactSecrets(result) });
+    } catch (error) {
+      return jsonContent({
+        ok: false,
+        engine: "datafast",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      await adapter?.close().catch(() => undefined);
+      auditToolCall({
+        toolName,
+        engine: "datafast",
+        durationMs: Date.now() - startedAt,
+        success,
+        workspaceId: getWorkspaceIdPlaceholder(),
+      });
+    }
+  });
+}
