@@ -61,8 +61,9 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `datafast_account` | Get authenticated DataFast account metadata. |
 | `datafast_websites` | List DataFast websites visible to the token. |
 | `datafast_website` | Get one DataFast website's settings. |
-| `datafast_analytics_overview` | Get aggregate visitors, sessions, revenue, and conversion metrics. |
+| `datafast_analytics_overview` | Get aggregate traffic and engagement metrics. Use `datafast_revenue` for revenue totals. |
 | `datafast_analytics_timeseries` | Get analytics metrics over time. |
+| `datafast_revenue` | Get payment-backed DataFast revenue totals and revenue breakdowns. Preferred for sales/payment/revenue questions. |
 | `datafast_revenue_summary` | Get dashboard-style revenue totals and revenue breakdowns from time series data. |
 | `datafast_analytics_breakdown` | Get ranked breakdowns for pages, referrers, countries, campaigns, goals, and more. |
 | `datafast_realtime` | Get realtime visitor count. |
