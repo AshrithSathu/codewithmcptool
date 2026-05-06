@@ -91,6 +91,28 @@ describe("datafast adapter", () => {
     expect(url.searchParams.get("isCustomer")).toBe("true");
   });
 
+  test("uses time-series totals for revenue summary with dashboard periods", async () => {
+    mockSuccess([{ timezone: "Asia/Calcutta" }]);
+    mockSuccess({ totals: { revenue: 129 } });
+
+    await createAdapter().getRevenueSummary({ period: "last24h" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const metadataCall = fetchMock.mock.calls[0];
+    const metadataUrl = new URL(String(metadataCall[0]));
+    expect(metadataUrl.pathname).toBe("/api/v1/analytics/metadata");
+    expect(metadataUrl.searchParams.get("fields")).toBe("timezone");
+
+    const { url } = lastFetchCall();
+    expect(url.pathname).toBe("/api/v1/analytics/timeseries");
+    expect(url.searchParams.get("fields")).toBe("visitors,sessions,revenue,conversion_rate");
+    expect(url.searchParams.get("interval")).toBe("hour");
+    expect(url.searchParams.get("websiteId")).toBe("website_123");
+    expect(url.searchParams.get("startAt")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(url.searchParams.get("endAt")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
   test("requires a website ID for website-scoped admin tools", async () => {
     const adapter = createDatafastAdapter({
       apiBase: "https://datafa.st",

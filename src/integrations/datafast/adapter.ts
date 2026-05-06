@@ -15,8 +15,21 @@ export type DatafastBreakdown =
   | "hostnames"
   | "metadata";
 
+export type DatafastPeriod =
+  | "today"
+  | "yesterday"
+  | "last24h"
+  | "last7d"
+  | "last30d"
+  | "last12m"
+  | "week"
+  | "month"
+  | "year"
+  | "all";
+
 export interface DatafastRangeInput {
   websiteId?: string;
+  period?: DatafastPeriod;
   startAt?: string;
   endAt?: string;
   timezone?: string;
@@ -59,6 +72,7 @@ export interface DatafastAdapter {
   getWebsite(websiteId?: string): Promise<unknown>;
   getOverview(input: DatafastRangeInput): Promise<unknown>;
   getTimeseries(input: DatafastTimeseriesInput): Promise<unknown>;
+  getRevenueSummary(input: DatafastRangeInput): Promise<unknown>;
   getBreakdown(breakdown: DatafastBreakdown, input: DatafastRangeInput): Promise<unknown>;
   getRealtime(websiteId?: string): Promise<unknown>;
   listVisitors(input: DatafastVisitorListInput): Promise<unknown>;
@@ -126,12 +140,14 @@ export function createDatafastAdapter(config: DatafastConfig): DatafastAdapter {
     return input?.websiteId ?? config.websiteId;
   }
 
-  function rangeParams(input: DatafastRangeInput = {}) {
+  async function rangeParams(input: DatafastRangeInput = {}) {
+    const resolvedRange = await resolveRange(input);
+
     return {
       websiteId: withWebsite(input),
-      startAt: input.startAt,
-      endAt: input.endAt,
-      timezone: input.timezone,
+      startAt: resolvedRange.startAt,
+      endAt: resolvedRange.endAt,
+      timezone: resolvedRange.timezone,
       fields: input.fields,
       limit: capLimit(input.limit),
       offset: normalizeOffset(input.offset),
@@ -159,28 +175,42 @@ export function createDatafastAdapter(config: DatafastConfig): DatafastAdapter {
       return requestJson(websitePath(websiteId));
     },
 
-    getOverview(input) {
-      return requestJson("/api/v1/analytics/overview", rangeParams(input));
+    async getOverview(input) {
+      return requestJson("/api/v1/analytics/overview", await rangeParams(input));
     },
 
-    getTimeseries(input) {
+    async getTimeseries(input) {
       return requestJson("/api/v1/analytics/timeseries", {
-        ...rangeParams(input),
-        interval: input.interval,
+        ...(await rangeParams({
+          ...input,
+          fields: input.fields ?? "visitors,sessions,revenue,conversion_rate",
+        })),
+        interval: input.interval ?? defaultIntervalForPeriod(input.period),
       });
     },
 
-    getBreakdown(breakdown, input) {
-      return requestJson(breakdownPaths[breakdown], rangeParams(input));
+    async getRevenueSummary(input) {
+      return requestJson("/api/v1/analytics/timeseries", {
+        ...(await rangeParams({
+          ...input,
+          fields: "visitors,sessions,revenue,conversion_rate",
+          limit: input.limit ?? 100,
+        })),
+        interval: "hour",
+      });
+    },
+
+    async getBreakdown(breakdown, input) {
+      return requestJson(breakdownPaths[breakdown], await rangeParams(input));
     },
 
     getRealtime(websiteId) {
       return requestJson("/api/v1/analytics/realtime", { websiteId: withWebsite({ websiteId }) });
     },
 
-    listVisitors(input) {
+    async listVisitors(input) {
       return requestJson("/api/v1/visitors", {
-        ...rangeParams(input),
+        ...(await rangeParams(input)),
         visitedPage: input.visitedPage,
         visitedPageContains: input.visitedPageContains,
         completedGoal: input.completedGoal,
@@ -254,4 +284,159 @@ export function createDatafastAdapter(config: DatafastConfig): DatafastAdapter {
     if (!Number.isFinite(value) || value === undefined) return undefined;
     return Math.max(Math.trunc(value), 0);
   }
+
+  async function resolveRange(input: DatafastRangeInput) {
+    if (!input.period || input.period === "all") {
+      return { startAt: input.startAt, endAt: input.endAt, timezone: input.timezone };
+    }
+
+    if (input.startAt || input.endAt) {
+      throw new Error("Use either DataFast period or startAt/endAt, not both.");
+    }
+
+    const timezone = input.timezone ?? await getWebsiteTimezone(input.websiteId);
+    return { ...resolvePeriod(input.period, timezone), timezone };
+  }
+
+  async function getWebsiteTimezone(websiteId?: string) {
+    const response = await requestJson("/api/v1/analytics/metadata", {
+      websiteId: withWebsite({ websiteId }),
+      fields: "timezone",
+      limit: 1,
+    });
+
+    if (response && typeof response === "object" && "data" in response && Array.isArray(response.data)) {
+      const timezone = response.data[0]?.timezone;
+      if (typeof timezone === "string" && timezone) return timezone;
+    }
+
+    return undefined;
+  }
+}
+
+function defaultIntervalForPeriod(period: DatafastPeriod | undefined) {
+  if (period === "today" || period === "yesterday" || period === "last24h") return "hour";
+  if (period === "last12m" || period === "year") return "month";
+  return "day";
+}
+
+function resolvePeriod(period: DatafastPeriod, timezone: string | undefined) {
+  const today = getDateParts(new Date(), timezone);
+
+  switch (period) {
+    case "last24h": {
+      const now = getDateTimeParts(new Date(), timezone);
+      const endLocal = new Date(Date.UTC(now.year, now.month - 1, now.day, now.hour, 59, 59, 999));
+      const startLocal = new Date(Date.UTC(now.year, now.month - 1, now.day, now.hour - 23, 0, 0, 0));
+      const startParts = datePartsFromUtcDate(startLocal);
+      const endParts = datePartsFromUtcDate(endLocal);
+
+      return {
+        startAt: localDateTimeToIso(startParts, timezone, startLocal.getUTCHours(), 0, 0, 0),
+        endAt: localDateTimeToIso(endParts, timezone, endLocal.getUTCHours(), 59, 59, 999),
+      };
+    }
+    case "today":
+      return { startAt: formatDateParts(today), endAt: formatDateParts(today) };
+    case "yesterday": {
+      const yesterday = shiftDate(today, -1);
+      return { startAt: formatDateParts(yesterday), endAt: formatDateParts(yesterday) };
+    }
+    case "last7d":
+      return { startAt: formatDateParts(shiftDate(today, -6)), endAt: formatDateParts(today) };
+    case "last30d":
+      return { startAt: formatDateParts(shiftDate(today, -29)), endAt: formatDateParts(today) };
+    case "last12m":
+      return { startAt: formatDateParts(startOfMonth(shiftMonth(today, -11))), endAt: formatDateParts(endOfMonth(today)) };
+    case "week":
+      return { startAt: formatDateParts(startOfIsoWeek(today)), endAt: formatDateParts(today) };
+    case "month":
+      return { startAt: formatDateParts(startOfMonth(today)), endAt: formatDateParts(today) };
+    case "year":
+      return { startAt: formatDateParts(startOfYear(today)), endAt: formatDateParts(today) };
+    case "all":
+      return { startAt: undefined, endAt: undefined };
+  }
+}
+
+function getDateParts(date: Date, timezone: string | undefined) {
+  if (!timezone) return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
+
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  return {
+    year: Number(parts.find((part) => part.type === "year")?.value),
+    month: Number(parts.find((part) => part.type === "month")?.value),
+    day: Number(parts.find((part) => part.type === "day")?.value),
+  };
+}
+
+function getDateTimeParts(date: Date, timezone: string | undefined) {
+  if (!timezone) {
+    return { ...getDateParts(date, undefined), hour: date.getHours() };
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(date);
+  return {
+    year: Number(parts.find((part) => part.type === "year")?.value),
+    month: Number(parts.find((part) => part.type === "month")?.value),
+    day: Number(parts.find((part) => part.type === "day")?.value),
+    hour: Number(parts.find((part) => part.type === "hour")?.value),
+  };
+}
+
+function datePartsFromUtcDate(date: Date) {
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+function formatDateParts(parts: { year: number; month: number; day: number }) {
+  return [parts.year.toString().padStart(4, "0"), parts.month.toString().padStart(2, "0"), parts.day.toString().padStart(2, "0")].join("-");
+}
+
+function shiftDate(parts: { year: number; month: number; day: number }, days: number) {
+  return datePartsFromUtcDate(new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days)));
+}
+
+function shiftMonth(parts: { year: number; month: number; day: number }, months: number) {
+  return datePartsFromUtcDate(new Date(Date.UTC(parts.year, parts.month - 1 + months, parts.day)));
+}
+
+function startOfMonth(parts: { year: number; month: number; day: number }, monthOffset = 0) {
+  return datePartsFromUtcDate(new Date(Date.UTC(parts.year, parts.month - 1 + monthOffset, 1)));
+}
+
+function endOfMonth(parts: { year: number; month: number; day: number }, monthOffset = 0) {
+  return datePartsFromUtcDate(new Date(Date.UTC(parts.year, parts.month + monthOffset, 0)));
+}
+
+function startOfYear(parts: { year: number; month: number; day: number }) {
+  return { year: parts.year, month: 1, day: 1 };
+}
+
+function startOfIsoWeek(parts: { year: number; month: number; day: number }) {
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  const day = date.getUTCDay() || 7;
+  return shiftDate(parts, 1 - day);
+}
+
+function localDateTimeToIso(parts: { year: number; month: number; day: number }, timezone: string | undefined, hour: number, minute: number, second: number, millisecond: number) {
+  if (!timezone) return new Date(parts.year, parts.month - 1, parts.day, hour, minute, second, millisecond).toISOString();
+
+  const targetUtc = Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute, second, millisecond);
+  let utc = targetUtc;
+
+  for (let i = 0; i < 3; i += 1) {
+    const zonedParts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(utc));
+    const zonedAsUtc = Date.UTC(
+      Number(zonedParts.find((part) => part.type === "year")?.value),
+      Number(zonedParts.find((part) => part.type === "month")?.value) - 1,
+      Number(zonedParts.find((part) => part.type === "day")?.value),
+      Number(zonedParts.find((part) => part.type === "hour")?.value),
+      Number(zonedParts.find((part) => part.type === "minute")?.value),
+      Number(zonedParts.find((part) => part.type === "second")?.value),
+      millisecond,
+    );
+    utc -= zonedAsUtc - targetUtc;
+  }
+
+  return new Date(utc).toISOString();
 }

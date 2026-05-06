@@ -28,9 +28,11 @@ const breakdownSchema = z.enum([
   "hostnames",
   "metadata",
 ]);
+const periodSchema = z.enum(["today", "yesterday", "last24h", "last7d", "last30d", "last12m", "week", "month", "year", "all"]);
 
 const rangeSchema = {
   websiteId: z.string().optional().describe("Website ID. Required with dft_ account tokens unless X-DataFast-Website-Id is set."),
+  period: periodSchema.optional().describe("Dashboard-style period, such as last24h, today, last7d, month, or all. Do not combine with startAt/endAt."),
   startAt: z.string().optional().describe("Optional range start, e.g. 2026-05-01 or 2026-05-01T00:00:00Z."),
   endAt: z.string().optional().describe("Optional range end. Must be paired with startAt by DataFast."),
   timezone: z.string().optional().describe("Optional IANA timezone, e.g. America/New_York."),
@@ -45,6 +47,7 @@ export function registerDatafastTools(server: McpServer, defaultConfig: Datafast
   registerDatafastSimpleTool(server, "datafast_website", "[DataFast] Get one website's settings.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getWebsite(args.websiteId));
   registerDatafastSimpleTool(server, "datafast_analytics_overview", "[DataFast] Get aggregate analytics metrics such as visitors, sessions, revenue, and conversion rate.", rangeSchema, (args: DatafastRangeInput, adapter) => adapter.getOverview(args));
   registerDatafastSimpleTool(server, "datafast_analytics_timeseries", "[DataFast] Get analytics metrics over time.", { ...rangeSchema, interval: z.enum(["hour", "day", "week", "month"]).optional() }, (args: DatafastTimeseriesInput, adapter) => adapter.getTimeseries(args));
+  registerDatafastSimpleTool(server, "datafast_revenue_summary", "[DataFast] Get revenue, revenue breakdown, visitors, sessions, and conversion totals from the DataFast time-series endpoint. Use this for dashboard-style revenue questions like last24h.", rangeSchema, (args: DatafastRangeInput, adapter) => adapter.getRevenueSummary(args));
   registerDatafastSimpleTool(server, "datafast_analytics_breakdown", "[DataFast] Get ranked analytics breakdowns for pages, referrers, countries, campaigns, goals, and more.", { ...rangeSchema, breakdown: breakdownSchema }, (args: DatafastRangeInput & { breakdown: DatafastBreakdown }, adapter) => adapter.getBreakdown(args.breakdown, args));
   registerDatafastSimpleTool(server, "datafast_realtime", "[DataFast] Get realtime visitor count.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getRealtime(args.websiteId));
   registerDatafastSimpleTool(server, "datafast_visitors", "[DataFast] Search visitors by page, goal, source, device, location, campaign, or customer status.", { ...rangeSchema, visitedPage: z.string().optional(), visitedPageContains: z.string().optional(), completedGoal: z.string().optional(), country: z.string().optional(), region: z.string().optional(), city: z.string().optional(), browser: z.string().optional(), os: z.string().optional(), device: z.string().optional(), referrer: z.string().optional(), hostname: z.string().optional(), utmSource: z.string().optional(), utmMedium: z.string().optional(), utmCampaign: z.string().optional(), utmTerm: z.string().optional(), utmContent: z.string().optional(), ref: z.string().optional(), source: z.string().optional(), via: z.string().optional(), isCustomer: z.boolean().optional() }, (args: DatafastVisitorListInput, adapter) => adapter.listVisitors(args));
