@@ -1,6 +1,8 @@
 const SECRET_KEY_PATTERN =
   /(?:secret|token|password|passwd|authorization|credential|api[_-]?key|private[_-]?key|client[_-]?secret|cookie|session)/i;
 
+const SAFE_ANALYTICS_KEY_PATTERN = /^(sessions?|avg[_-]?session[_-]?duration|session[_-]?duration|bounce[_-]?rate|conversion[_-]?rate|revenue(?:[_-]?per[_-]?visitor)?|visitors?)$/i;
+
 const SECRET_VALUE_PATTERNS: Array<[RegExp, string]> = [
   [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]"],
   [/\bConvex\s+[A-Za-z0-9:._|~+/=-]+/gi, "Convex [REDACTED]"],
@@ -21,7 +23,9 @@ export function redactSecrets(value: unknown): unknown {
     const result: Record<string, unknown> = {};
 
     for (const [key, nestedValue] of Object.entries(value)) {
-      result[key] = SECRET_KEY_PATTERN.test(key) ? "[REDACTED]" : redactSecrets(nestedValue);
+      result[key] = SECRET_KEY_PATTERN.test(key) && !SAFE_ANALYTICS_KEY_PATTERN.test(key)
+        ? "[REDACTED]"
+        : redactSecrets(nestedValue);
     }
 
     return result;
