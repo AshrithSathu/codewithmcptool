@@ -4,6 +4,7 @@ import { mysqlIntegration } from "./mysql/index.js";
 import { convexIntegration } from "./convex/index.js";
 import { posthogIntegration } from "./posthog/index.js";
 import { redisIntegration } from "./redis/index.js";
+import { mongodbIntegration } from "./mongodb/index.js";
 
 export const integrations: Integration[] = [
   postgresIntegration,
@@ -11,6 +12,7 @@ export const integrations: Integration[] = [
   convexIntegration,
   posthogIntegration,
   redisIntegration,
+  mongodbIntegration,
 ];
 
 export async function closeIntegrations() {

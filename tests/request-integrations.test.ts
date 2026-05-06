@@ -4,7 +4,7 @@ import type { TenantConfig } from "../src/tenants/tenant-config.js";
 
 const tenantConfig: TenantConfig = {
   workspaceId: "test",
-  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis"],
+  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb"],
   limits: {
     queryMaxLimit: 100,
     queryTimeoutMs: 1_000,
@@ -61,5 +61,18 @@ describe("resolveRequestIntegrationNames", () => {
         tenantConfig,
       ),
     ).toEqual(["redis"]);
+  });
+
+  test("enables mongodb from request headers", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "mongodb",
+          "x-mongodb-uri": "mongodb+srv://readonly:password@example.mongodb.net/app",
+          "x-mongodb-database": "app",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["mongodb"]);
   });
 });

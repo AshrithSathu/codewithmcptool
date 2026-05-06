@@ -1,6 +1,6 @@
 # Data MCP Server
 
-A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, Convex, and PostHog.
+A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, MongoDB, Convex, and PostHog.
 
 It exposes one authenticated MCP endpoint and a modular integration registry, so future data sources can be added by dropping in a new integration module and registering it.
 
@@ -9,6 +9,7 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 - Runs as a Node.js TypeScript ESM server using Hono and the MCP TypeScript SDK.
 - Exposes read-only Postgres and MySQL query tools with SQL validation, read-only transactions, row limits, and query timeouts.
 - Exposes Redis read-only cache tools using an explicit command allowlist.
+- Exposes MongoDB read-only database tools with query and aggregation policy checks.
 - Exposes Convex admin-read tools for functions, schemas, tables, logs, slow function summaries, and sandboxed read-only queries.
 - Exposes PostHog read-only API tools for HogQL, Query API objects, project metadata, schema, common resources, and project-scoped GET endpoints.
 - Keeps Convex mutations/actions disabled in v1.
@@ -32,6 +33,15 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `redis_smembers` | Get all members of a Redis set. |
 | `redis_zrange` | Get sorted set elements by index range. |
 | `redis_info` | Get Redis server information. |
+| `mongodb_find` | Find MongoDB documents with capped results. |
+| `mongodb_aggregate` | Run a read-only MongoDB aggregation pipeline. |
+| `mongodb_count` | Count MongoDB documents. |
+| `mongodb_list_databases` | List visible MongoDB database names. |
+| `mongodb_list_collections` | List collections in the configured MongoDB database. |
+| `mongodb_collection_indexes` | List MongoDB collection indexes. |
+| `mongodb_collection_schema` | Infer MongoDB field names and types from a sample. |
+| `mongodb_db_stats` | Read configured MongoDB database stats. |
+| `mongodb_explain` | Explain a MongoDB find or aggregation query. |
 | `convex_query` | Call a deployed Convex query function by name. |
 | `convex_function_spec` | List deployed Convex function metadata. |
 | `convex_tables` | List Convex tables with declared and inferred schema metadata. |
@@ -67,6 +77,8 @@ Then add whichever integrations you want to use:
 POSTGRES_URL=postgres://readonly_user:password@host:5432/database?sslmode=require
 MYSQL_URL=mysql://readonly_user:password@host:3306/database
 REDIS_URL=redis://readonly_user:password@host:6379/0
+MONGODB_URI=mongodb+srv://readonly_user:password@cluster.mongodb.net/app?retryWrites=false
+MONGODB_DATABASE=app
 CONVEX_URL=https://your-deployment.convex.cloud
 CONVEX_DEPLOY_KEY=prod:your-deployment|...
 POSTHOG_HOST=https://us.posthog.com
@@ -102,7 +114,7 @@ GitHub Actions CI runs on every push and pull request. It installs dependencies,
 
 ## Deploy On Railway
 
-Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, Convex, and PostHog.
+Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, MongoDB, Convex, and PostHog.
 
 The repository includes `railway.json` for Dockerfile-based deploys and `/health` health checks.
 
@@ -211,7 +223,7 @@ Supported request headers:
 
 | Header | Description |
 | --- | --- |
-| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `convex`, `posthog`. |
+| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `mongodb`, `convex`, `posthog`. |
 | `X-Query-Timeout-Ms` | Optional per-request SQL timeout override, capped at `60000`. |
 | `X-Postgres-Url` | Direct Postgres URL. Alternative to individual Postgres fields. |
 | `X-Postgres-Host` | Postgres host. |
@@ -235,6 +247,12 @@ Supported request headers:
 | `X-Redis-Database` | Redis database number. |
 | `X-Redis-TLS` | Set to `true` to use `rediss://` when not passing `X-Redis-Url`. |
 | `X-Redis-Connect-Timeout-Ms` | Redis connection timeout, capped at `60000`. |
+| `X-MongoDB-Uri` | Direct MongoDB URI, such as `mongodb+srv://readonly_user:password@cluster.mongodb.net/app?retryWrites=false`. |
+| `X-MongoDB-Database` | MongoDB database name. |
+| `X-MongoDB-Max-Documents` | Per-tool document cap, capped at `1000`. |
+| `X-MongoDB-Query-Timeout-Ms` | MongoDB query timeout, capped at `60000`. |
+| `X-MongoDB-Connect-Timeout-Ms` | MongoDB connection timeout, capped at `60000`. |
+| `X-MongoDB-Max-Pool-Size` | MongoDB pool size, capped at `100`. |
 | `X-Convex-Url` | Convex deployment URL. |
 | `X-Convex-Admin-Key` | Convex deployment admin/deploy key. |
 | `X-Convex-Deploy-Key` | Alias for `X-Convex-Admin-Key`. |
@@ -308,6 +326,19 @@ Use either a URL or individual fields. `REDIS_URL` wins over individual fields.
 | `REDIS_DATABASE` | Redis database number. |
 | `REDIS_TLS` | Set to `true` to use TLS with individual-field config. |
 | `REDIS_CONNECT_TIMEOUT_MS` | Redis connection timeout. Defaults to `10000`, capped at `60000`. |
+
+### MongoDB
+
+Use a direct URI and database name. `MONGODB_URI` should use a read-only database user.
+
+| Variable | Description |
+| --- | --- |
+| `MONGODB_URI` | Direct MongoDB URI, for example `mongodb+srv://readonly_user:password@cluster.mongodb.net/app?retryWrites=false`. |
+| `MONGODB_DATABASE` | MongoDB database name. |
+| `MONGODB_MAX_DOCUMENTS` | Default maximum documents returned by find/aggregate/schema sampling. Defaults to `100`, capped at `1000`. |
+| `MONGODB_QUERY_TIMEOUT_MS` | Per-operation timeout. Defaults to `30000`, capped at `60000`. |
+| `MONGODB_CONNECT_TIMEOUT_MS` | Connection/server-selection timeout. Defaults to `10000`, capped at `60000`. |
+| `MONGODB_MAX_POOL_SIZE` | MongoDB pool size. Defaults to `10`, capped at `100`. |
 
 ### Convex
 
@@ -383,6 +414,20 @@ Redis read access is based on an explicit command allowlist in `src/security/red
 
 Use Redis ACL users restricted to read-only commands, network allowlists, and separate read replicas or non-production caches where possible.
 
+## MongoDB Safety Model
+
+MongoDB tools are read-only by design.
+
+- Exposed tools are typed reads only: find, aggregate, count, list, indexes, schema sampling, stats, and explain.
+- Writes, generic commands, shell/eval execution, collection creation, drops, and index mutation are not exposed.
+- Filters reject `$where`.
+- Aggregations reject `$out`, `$merge`, `$function`, `$accumulator`, and `$where`.
+- Results are capped with `MONGODB_MAX_DOCUMENTS` or request header overrides, up to `1000`.
+- Operations use `maxTimeMS` where supported and request `secondaryPreferred` reads from the driver.
+- Tool outputs pass through common secret redaction.
+
+Validation is one layer. Use read-only MongoDB users, Atlas/network allowlists, read replicas or secondaries where appropriate, and least-privilege database roles.
+
 ## Convex Safety Model
 
 Convex is not SQL. The broad read tools use Convex deployment admin-read surfaces that mirror Convex CLI and dashboard behavior.
@@ -430,12 +475,14 @@ src/
     postgres/
     mysql/
     redis/
+    mongodb/
     convex/
     posthog/
     shared/
   security/
     limits.ts
     redaction.ts
+    mongodb-policy.ts
     redis-policy.ts
     sql-policy.ts
   tenants/
@@ -464,6 +511,7 @@ export interface Integration {
 - Store `MCP_TOKEN`, SQL passwords, and Convex keys in a secret manager.
 - Use read-only SQL users and read replicas whenever possible.
 - Use Redis ACLs with read-only command permissions whenever possible.
+- Use read-only MongoDB users and Atlas/network allowlists whenever possible.
 - Treat `CONVEX_ADMIN_KEY` and `CONVEX_DEPLOY_KEY` as high-privilege secrets.
 - Treat `POSTHOG_PERSONAL_API_KEY` as a high-privilege secret and scope it to the minimum read permissions needed.
 - For hosted SaaS, prefer request headers for user-owned integration credentials. If credentials are ever persisted, store them in an encrypted per-workspace vault, not process env vars.
