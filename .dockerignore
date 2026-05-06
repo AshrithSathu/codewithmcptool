@@ -1,0 +1,10 @@
+.git
+.gitignore
+dist
+node_modules
+.env
+.env.*
+README.md
+tests
+coverage
+*.log

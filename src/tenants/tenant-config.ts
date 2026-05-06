@@ -1,4 +1,4 @@
-export type IntegrationName = "postgres" | "mysql" | "convex";
+export type IntegrationName = "postgres" | "mysql" | "convex" | "posthog" | "redis";
 
 export interface TenantConfig {
   workspaceId: string;
@@ -12,7 +12,7 @@ export interface TenantConfig {
 export function getEnvTenantConfig(): TenantConfig {
   return {
     workspaceId: getWorkspaceIdPlaceholder(),
-    enabledIntegrations: ["postgres", "mysql", "convex"],
+    enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis"],
     limits: {
       queryMaxLimit: readPositiveIntegerEnv("QUERY_MAX_LIMIT", 10_000),
       queryTimeoutMs: readPositiveIntegerEnv("QUERY_TIMEOUT_MS", 30_000),

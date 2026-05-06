@@ -1,0 +1,62 @@
+import { isConvexConfigured, loadConvexConfigFromHeaders } from "../integrations/convex/config.js";
+import { isMysqlConfigured, loadMysqlConfigFromHeaders } from "../integrations/mysql/config.js";
+import { isPostgresConfigured, loadPostgresConfigFromHeaders } from "../integrations/postgres/config.js";
+import { isPosthogConfigured, loadPosthogConfigFromHeaders } from "../integrations/posthog/config.js";
+import { isRedisConfigured, loadRedisConfigFromHeaders } from "../integrations/redis/config.js";
+import { getHeader, type HeaderRecord } from "../server/request-context.js";
+import type { IntegrationName, TenantConfig } from "./tenant-config.js";
+
+const integrationNames: IntegrationName[] = ["postgres", "mysql", "convex", "posthog", "redis"];
+
+export function resolveRequestIntegrationNames(
+  headers: HeaderRecord | undefined,
+  tenantConfig: TenantConfig,
+): IntegrationName[] {
+  const requestedIntegrations = parseRequestedIntegrations(getHeader(headers, "x-mcp-integrations"));
+  const tenantAllowed = new Set(tenantConfig.enabledIntegrations);
+  const configured = new Set(getConfiguredIntegrationNames(headers));
+
+  return integrationNames.filter((name) => {
+    if (!tenantAllowed.has(name)) return false;
+    if (!configured.has(name)) return false;
+    if (requestedIntegrations && !requestedIntegrations.has(name)) return false;
+
+    return true;
+  });
+}
+
+export function requestIntegrationCacheKey(integrationNamesForRequest: IntegrationName[]) {
+  return [...integrationNamesForRequest].sort().join(",") || "none";
+}
+
+function getConfiguredIntegrationNames(headers: HeaderRecord | undefined): IntegrationName[] {
+  return integrationNames.filter((name) => {
+    switch (name) {
+      case "postgres":
+        return isPostgresConfigured(loadPostgresConfigFromHeaders(headers));
+      case "mysql":
+        return isMysqlConfigured(loadMysqlConfigFromHeaders(headers));
+      case "convex":
+        return isConvexConfigured(loadConvexConfigFromHeaders(headers));
+      case "posthog":
+        return isPosthogConfigured(loadPosthogConfigFromHeaders(headers));
+      case "redis":
+        return isRedisConfigured(loadRedisConfigFromHeaders(headers));
+    }
+  });
+}
+
+function parseRequestedIntegrations(value: string | undefined) {
+  if (!value) return null;
+
+  const parsed = value
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter((name): name is IntegrationName => isIntegrationName(name));
+
+  return new Set(parsed);
+}
+
+function isIntegrationName(value: string): value is IntegrationName {
+  return integrationNames.includes(value as IntegrationName);
+}

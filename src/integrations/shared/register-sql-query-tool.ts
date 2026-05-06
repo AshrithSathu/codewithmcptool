@@ -4,16 +4,23 @@ import type { SqlAdapter } from "../types.js";
 import { capQueryLimit, getQueryMaxLimit } from "../../security/limits.js";
 import { validateReadOnlySql } from "../../security/sql-policy.js";
 import { auditToolCall, jsonContent } from "../../server/response.js";
+import type { McpToolExtra } from "../../server/request-context.js";
 import { getWorkspaceIdPlaceholder } from "../../tenants/tenant-config.js";
 
-export function registerSqlQueryTool(server: McpServer, adapter: SqlAdapter) {
+export function registerSqlQueryTool(
+  server: McpServer,
+  options: {
+    engine: SqlAdapter["engine"];
+    createAdapter(extra: McpToolExtra): SqlAdapter;
+  },
+) {
   const maxLimit = getQueryMaxLimit();
-  const toolName = `${adapter.engine}_query`;
+  const toolName = `${options.engine}_query`;
 
   server.registerTool(
     toolName,
     {
-      description: `[${adapter.engine}] Execute a read-only SQL query. Only SELECT/WITH/EXPLAIN allowed.`,
+      description: `[${options.engine}] Execute a read-only SQL query. Only SELECT/WITH/EXPLAIN allowed.`,
       inputSchema: {
         query: z.string().min(1).describe("The SQL SELECT query to execute"),
         limit: z
@@ -24,17 +31,19 @@ export function registerSqlQueryTool(server: McpServer, adapter: SqlAdapter) {
           .describe(`Optional row limit, capped at ${maxLimit}`),
       },
     },
-    async (args: { query: string; limit?: number }) => {
+    async (args: { query: string; limit?: number }, extra) => {
       const startedAt = Date.now();
       let success = false;
+      let adapter: SqlAdapter | null = null;
 
       try {
-        const validation = validateReadOnlySql(args.query);
+        adapter = options.createAdapter(extra);
+        const validation = validateReadOnlySql(args.query, options.engine);
 
         if (!validation.isValid) {
           return jsonContent({
             ok: false,
-            engine: adapter.engine,
+            engine: options.engine,
             error: validation.error,
           });
         }
@@ -54,13 +63,14 @@ export function registerSqlQueryTool(server: McpServer, adapter: SqlAdapter) {
       } catch (error) {
         return jsonContent({
           ok: false,
-          engine: adapter.engine,
+          engine: options.engine,
           error: error instanceof Error ? error.message : String(error),
         });
       } finally {
+        await adapter?.close().catch(() => undefined);
         auditToolCall({
           toolName,
-          engine: adapter.engine,
+          engine: options.engine,
           durationMs: Date.now() - startedAt,
           success,
           workspaceId: getWorkspaceIdPlaceholder(),

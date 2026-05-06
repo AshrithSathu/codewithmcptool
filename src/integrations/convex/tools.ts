@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { jsonToConvex } from "convex/values";
 import type { JSONValue } from "convex/values";
 import { auditToolCall, jsonContent } from "../../server/response.js";
+import { getToolRequestHeaders, type McpToolExtra } from "../../server/request-context.js";
 import { redactSecrets } from "../../security/redaction.js";
 import { getWorkspaceIdPlaceholder } from "../../tenants/tenant-config.js";
 import {
@@ -11,7 +12,7 @@ import {
   getConvexFunctionRef,
   runConvexSystemQuery,
 } from "./adapter.js";
-import type { ConvexConfig } from "./config.js";
+import { loadConvexConfigFromHeaders, type ConvexConfig } from "./config.js";
 
 type RawConvexLogEntry = {
   kind?: string;
@@ -60,12 +61,13 @@ function registerConvexQueryTool(server: McpServer, config: ConvexConfig) {
       functionName: string;
       args?: Record<string, unknown>;
       authToken?: string;
-    }) => {
+    }, extra) => {
       const startedAt = Date.now();
       let success = false;
 
       try {
-        const client = createConvexClient(config, args.authToken);
+        const requestConfig = loadConvexConfigFromHeaders(getToolRequestHeaders(extra as McpToolExtra));
+        const client = createConvexClient(requestConfig, args.authToken);
         const fn = getConvexFunctionRef(args.functionName);
         const query = client.query as (fn: unknown, args: Record<string, unknown>) => Promise<unknown>;
         const result = await query(fn, args.args ?? {});
@@ -105,7 +107,7 @@ function registerConvexFunctionSpecTool(server: McpServer, config: ConvexConfig)
     toolName,
     "[Convex] List deployed function metadata, including function identifiers, types, visibility, argument validators, and return validators.",
     {},
-    async () => {
+    async (_args, config) => {
       const functions = await runConvexSystemQuery(config, "_system/cli/modules:apiSpec", {});
 
       return {
@@ -125,7 +127,7 @@ function registerConvexTablesTool(server: McpServer, config: ConvexConfig) {
     toolName,
     "[Convex] List tables with declared and inferred schema metadata.",
     {},
-    async () => {
+    async (_args, config) => {
       const schemaResponse = await runConvexSystemQuery(
         config,
         "_system/frontend/getSchemas",
@@ -176,7 +178,7 @@ function registerConvexTableDataTool(server: McpServer, config: ConvexConfig) {
         .optional()
         .describe(`Maximum documents to return. Defaults to ${config.maxPageSize}, capped at 1000.`),
     },
-    async (args: { tableName: string; order?: "asc" | "desc"; cursor?: string; limit?: number }) => {
+    async (args: { tableName: string; order?: "asc" | "desc"; cursor?: string; limit?: number }, config) => {
       const limit = Math.min(args.limit ?? config.maxPageSize, 1_000);
       const result = await runConvexSystemQuery(config, "_system/cli/tableData", {
         table: args.tableName,
@@ -214,7 +216,7 @@ function registerConvexReadonlyQueryTool(server: McpServer, config: ConvexConfig
         ),
       componentId: z.string().optional().describe("Optional mounted component ID."),
     },
-    async (args: { query: string; componentId?: string }) => {
+    async (args: { query: string; componentId?: string }, config) => {
       const response = await fetchConvexDeployment(config, "/api/run_test_function", {
         method: "POST",
         body: JSON.stringify({
@@ -260,7 +262,7 @@ function registerConvexLogsTool(server: McpServer, config: ConvexConfig) {
       status: z.enum(["all", "success", "failure"]).optional().describe("Filter function completions by status."),
       entriesLimit: z.number().int().positive().max(1_000).optional().describe("Maximum entries to return."),
     },
-    async (args: { cursor?: number; status?: "all" | "success" | "failure"; entriesLimit?: number }) => {
+    async (args: { cursor?: number; status?: "all" | "success" | "failure"; entriesLimit?: number }, config) => {
       const { entries, newCursor } = await fetchConvexLogs(config, args.cursor ?? 0);
       const filteredEntries = filterLogsByStatus(entries, args.status ?? "all");
       const limitedEntries = filteredEntries.slice(-Math.min(args.entriesLimit ?? 100, 1_000));
@@ -296,7 +298,7 @@ function registerConvexSlowFunctionsTool(server: McpServer, config: ConvexConfig
       entriesLimit?: number;
       minDurationMs?: number;
       functionType?: "all" | "query" | "mutation" | "action" | "http_action";
-    }) => {
+    }, config) => {
       const { entries, newCursor } = await fetchConvexLogs(config, args.cursor ?? 0);
       const limitedEntries = entries.slice(-Math.min(args.entriesLimit ?? 1_000, 1_000));
       const summary = summarizeSlowFunctions(
@@ -324,7 +326,7 @@ function registerConvexEnvVarsTool(server: McpServer, config: ConvexConfig) {
     toolName,
     "[Convex] List Convex environment variable names with values redacted. Values are never returned.",
     {},
-    async () => {
+    async (_args, config) => {
       const variables = await runConvexSystemQuery(
         config,
         "_system/cli/queryEnvironmentVariables",
@@ -354,7 +356,7 @@ function registerAuditedConvexTool<TArgs extends Record<string, unknown>>(
   toolName: string,
   description: string,
   inputSchema: z.ZodRawShape,
-  handler: (args: TArgs) => Promise<unknown>,
+  handler: (args: TArgs, config: ConvexConfig) => Promise<unknown>,
 ) {
   server.registerTool(
     toolName,
@@ -362,12 +364,13 @@ function registerAuditedConvexTool<TArgs extends Record<string, unknown>>(
       description,
       inputSchema,
     },
-    async (args) => {
+    async (args, extra) => {
       const startedAt = Date.now();
       let success = false;
 
       try {
-        const result = await handler(args as TArgs);
+        const config = loadConvexConfigFromHeaders(getToolRequestHeaders(extra as McpToolExtra));
+        const result = await handler(args as TArgs, config);
         success = isSuccessfulToolResult(result);
         return jsonContent(result);
       } catch (error) {

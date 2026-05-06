@@ -2,11 +2,15 @@ import type { Integration } from "./types.js";
 import { postgresIntegration } from "./postgres/index.js";
 import { mysqlIntegration } from "./mysql/index.js";
 import { convexIntegration } from "./convex/index.js";
+import { posthogIntegration } from "./posthog/index.js";
+import { redisIntegration } from "./redis/index.js";
 
 export const integrations: Integration[] = [
   postgresIntegration,
   mysqlIntegration,
   convexIntegration,
+  posthogIntegration,
+  redisIntegration,
 ];
 
 export async function closeIntegrations() {

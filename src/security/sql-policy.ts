@@ -1,4 +1,6 @@
-const FORBIDDEN_KEYWORDS = [
+export const SQL_ALLOWED_START_KEYWORDS = ["SELECT", "WITH", "EXPLAIN"] as const;
+
+export const SQL_FORBIDDEN_KEYWORDS = [
   "INSERT",
   "UPDATE",
   "DELETE",
@@ -15,20 +17,53 @@ const FORBIDDEN_KEYWORDS = [
   "UPSERT",
 ] as const;
 
+export const SQL_FORBIDDEN_KEYWORD_SET = new Set<string>(SQL_FORBIDDEN_KEYWORDS);
+export const SQL_ALLOWED_START_KEYWORD_SET = new Set<string>(SQL_ALLOWED_START_KEYWORDS);
+
+export type SqlDialect = "generic" | "postgres" | "mysql" | "hogql";
+
+export interface SqlDialectPolicy {
+  allowedStartKeywords: ReadonlySet<string>;
+  forbiddenKeywords: ReadonlySet<string>;
+}
+
+export const SQL_DIALECT_POLICIES: Record<SqlDialect, SqlDialectPolicy> = {
+  generic: {
+    allowedStartKeywords: SQL_ALLOWED_START_KEYWORD_SET,
+    forbiddenKeywords: SQL_FORBIDDEN_KEYWORD_SET,
+  },
+  postgres: {
+    allowedStartKeywords: SQL_ALLOWED_START_KEYWORD_SET,
+    forbiddenKeywords: SQL_FORBIDDEN_KEYWORD_SET,
+  },
+  mysql: {
+    allowedStartKeywords: SQL_ALLOWED_START_KEYWORD_SET,
+    forbiddenKeywords: SQL_FORBIDDEN_KEYWORD_SET,
+  },
+  hogql: {
+    allowedStartKeywords: SQL_ALLOWED_START_KEYWORD_SET,
+    forbiddenKeywords: SQL_FORBIDDEN_KEYWORD_SET,
+  },
+};
+
 export type SqlValidationResult =
   | { isValid: true }
   | { isValid: false; error: string };
 
-export function validateReadOnlySql(query: string): SqlValidationResult {
+export function validateReadOnlySql(
+  query: string,
+  dialect: SqlDialect = "generic",
+): SqlValidationResult {
   if (!query || typeof query !== "string") {
     return { isValid: false, error: "Query must be a non-empty string." };
   }
 
   const withoutComments = stripSqlComments(query.trim());
   const stripped = stripQuotedStrings(withoutComments);
-  const normalized = stripped.toUpperCase();
+  const policy = SQL_DIALECT_POLICIES[dialect];
+  const tokens = getSqlKeywordTokens(stripped);
 
-  if (!/^\s*(SELECT|WITH|EXPLAIN)\b/i.test(stripped)) {
+  if (!tokens[0] || !policy.allowedStartKeywords.has(tokens[0])) {
     return {
       isValid: false,
       error: "Query must start with SELECT, WITH, or EXPLAIN.",
@@ -43,8 +78,8 @@ export function validateReadOnlySql(query: string): SqlValidationResult {
     };
   }
 
-  for (const keyword of FORBIDDEN_KEYWORDS) {
-    if (new RegExp(`\\b${keyword}\\b`, "i").test(normalized)) {
+  for (const keyword of tokens) {
+    if (policy.forbiddenKeywords.has(keyword)) {
       return {
         isValid: false,
         error: `Query contains forbidden keyword: ${keyword}.`,
@@ -53,6 +88,42 @@ export function validateReadOnlySql(query: string): SqlValidationResult {
   }
 
   return { isValid: true };
+}
+
+function getSqlKeywordTokens(query: string) {
+  const tokens: string[] = [];
+
+  for (let index = 0; index < query.length; index += 1) {
+    const char = query[index];
+
+    if (!isIdentifierStart(char)) {
+      continue;
+    }
+
+    let endIndex = index + 1;
+    while (endIndex < query.length && isIdentifierPart(query[endIndex])) {
+      endIndex += 1;
+    }
+
+    tokens.push(query.slice(index, endIndex).toUpperCase());
+    index = endIndex - 1;
+  }
+
+  return tokens;
+}
+
+function isIdentifierStart(char: string | undefined) {
+  if (!char) return false;
+
+  const code = char.charCodeAt(0);
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || char === "_";
+}
+
+function isIdentifierPart(char: string | undefined) {
+  if (!char) return false;
+
+  const code = char.charCodeAt(0);
+  return isIdentifierStart(char) || (code >= 48 && code <= 57);
 }
 
 export function addLimitIfMissing(query: string, limit?: number) {

@@ -1,0 +1,65 @@
+import { describe, expect, test } from "vitest";
+import { resolveRequestIntegrationNames } from "../src/tenants/request-integrations.js";
+import type { TenantConfig } from "../src/tenants/tenant-config.js";
+
+const tenantConfig: TenantConfig = {
+  workspaceId: "test",
+  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis"],
+  limits: {
+    queryMaxLimit: 100,
+    queryTimeoutMs: 1_000,
+  },
+};
+
+describe("resolveRequestIntegrationNames", () => {
+  test("enables integrations configured through headers", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-posthog-project-id": "123",
+          "x-posthog-personal-api-key": "phx_test",
+          "x-postgres-url": "postgres://readonly:password@example.com/db",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["postgres", "posthog"]);
+  });
+
+  test("honors explicit integration selection", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "posthog",
+          "x-posthog-project-id": "123",
+          "x-posthog-personal-api-key": "phx_test",
+          "x-postgres-url": "postgres://readonly:password@example.com/db",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["posthog"]);
+  });
+
+  test("does not enable missing credentials", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "posthog,postgres",
+          "x-posthog-project-id": "123",
+        },
+        tenantConfig,
+      ),
+    ).toEqual([]);
+  });
+
+  test("enables redis from request headers", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "redis",
+          "x-redis-url": "redis://readonly:password@example.com:6379/0",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["redis"]);
+  });
+});

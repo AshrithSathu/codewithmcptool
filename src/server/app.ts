@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { bearerTokenAuth, type AuthVariables } from "./auth.js";
 import { registerHealthRoutes } from "./health.js";
-import { createMcpHandler, createMcpServer } from "./mcp.js";
+import { createMcpHandler } from "./mcp.js";
 import { integrations } from "../integrations/registry.js";
 
 export async function createApp() {
@@ -9,10 +9,8 @@ export async function createApp() {
 
   registerHealthRoutes(app, integrations);
 
-  const mcpServer = await createMcpServer(integrations);
-
   app.use("/mcp", bearerTokenAuth());
-  app.all("/mcp", createMcpHandler(mcpServer));
+  app.all("/mcp", createMcpHandler(integrations));
 
   app.notFound((c) => c.json({ ok: false, error: "Not found" }, 404));
 

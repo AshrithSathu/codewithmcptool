@@ -1,6 +1,6 @@
 # Data MCP Server
 
-A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, and Convex.
+A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, Convex, and PostHog.
 
 It exposes one authenticated MCP endpoint and a modular integration registry, so future data sources can be added by dropping in a new integration module and registering it.
 
@@ -8,9 +8,12 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 
 - Runs as a Node.js TypeScript ESM server using Hono and the MCP TypeScript SDK.
 - Exposes read-only Postgres and MySQL query tools with SQL validation, read-only transactions, row limits, and query timeouts.
+- Exposes Redis read-only cache tools using an explicit command allowlist.
 - Exposes Convex admin-read tools for functions, schemas, tables, logs, slow function summaries, and sandboxed read-only queries.
+- Exposes PostHog read-only API tools for HogQL, Query API objects, project metadata, schema, common resources, and project-scoped GET endpoints.
 - Keeps Convex mutations/actions disabled in v1.
 - Uses bearer-token auth at `/mcp` through `MCP_TOKEN`.
+- Supports request-scoped integration credentials through MCP client headers, so hosted users only see tools for integrations they configure.
 - Keeps health checks and shutdown behavior generated from the integration registry.
 - Adds audit logs for tool name, engine, duration, success, and workspace placeholder.
 
@@ -20,6 +23,15 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | --- | --- |
 | `postgres_query` | Execute read-only Postgres SQL. Allows `SELECT`, `WITH`, and `EXPLAIN`. |
 | `mysql_query` | Execute read-only MySQL SQL. Allows `SELECT`, `WITH`, and `EXPLAIN`. |
+| `redis_get` | Get the value of a Redis key. |
+| `redis_mget` | Get values for multiple Redis keys. |
+| `redis_scan` | Iterate Redis keys with cursor-based pagination. Prefer this over `redis_keys`. |
+| `redis_keys` | Find keys by pattern with a blocking-command warning. |
+| `redis_hgetall` | Get all fields and values of a Redis hash. |
+| `redis_lrange` | Get list elements by index range. |
+| `redis_smembers` | Get all members of a Redis set. |
+| `redis_zrange` | Get sorted set elements by index range. |
+| `redis_info` | Get Redis server information. |
 | `convex_query` | Call a deployed Convex query function by name. |
 | `convex_function_spec` | List deployed Convex function metadata. |
 | `convex_tables` | List Convex tables with declared and inferred schema metadata. |
@@ -28,6 +40,13 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `convex_logs` | Fetch a page of recent Convex deployment logs. |
 | `convex_slow_functions` | Summarize slow functions from recent Convex logs. |
 | `convex_env_vars` | List Convex environment variable names with values redacted. |
+| `posthog_hogql_query` | Execute a read-only HogQL query through PostHog's Query API. |
+| `posthog_query` | Run a read-only PostHog Query API object, such as trends, funnels, paths, retention, events, or HogQL. |
+| `posthog_query_status` | Read an async PostHog query status/result by query ID. |
+| `posthog_project_info` | Read configured PostHog project metadata. |
+| `posthog_schema` | Read event and property definitions for the configured project. |
+| `posthog_resource_get` | List or retrieve common project resources such as dashboards, insights, feature flags, cohorts, persons, experiments, surveys, or session recordings. |
+| `posthog_api_get` | GET a project-scoped private PostHog API endpoint. |
 
 ## Quick Start
 
@@ -47,8 +66,12 @@ Then add whichever integrations you want to use:
 ```env
 POSTGRES_URL=postgres://readonly_user:password@host:5432/database?sslmode=require
 MYSQL_URL=mysql://readonly_user:password@host:3306/database
+REDIS_URL=redis://readonly_user:password@host:6379/0
 CONVEX_URL=https://your-deployment.convex.cloud
 CONVEX_DEPLOY_KEY=prod:your-deployment|...
+POSTHOG_HOST=https://us.posthog.com
+POSTHOG_PROJECT_ID=12345
+POSTHOG_PERSONAL_API_KEY=phx_...
 ```
 
 Start locally:
@@ -72,6 +95,42 @@ curl http://localhost:8080/health/all
 | `pnpm build` | Compile TypeScript to `dist/`. |
 | `pnpm start` | Run the compiled server with Node.js. |
 | `pnpm test` | Run Vitest tests. |
+
+Railway deployment notes are in `docs/railway-deploy.md`.
+
+GitHub Actions CI runs on every push and pull request. It installs dependencies, builds TypeScript, runs tests, and verifies the Docker image builds.
+
+## Deploy On Railway
+
+Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, Convex, and PostHog.
+
+The repository includes `railway.json` for Dockerfile-based deploys and `/health` health checks.
+
+Minimum Railway service variables:
+
+```env
+MCP_TOKEN=replace-with-a-long-random-token
+PORT=8080
+```
+
+For hosted SaaS testing, pass user-owned integration credentials through MCP client headers instead of storing them in Railway variables.
+
+Deploy from the Railway dashboard by connecting this repository. Railway can automatically deploy the connected branch whenever you push to GitHub.
+
+If you want CI to block bad deployments, deploy from a protected branch such as `main` and require the `CI / Build And Test` check before merging. Direct pushes to the Railway-connected branch may still trigger Railway even if CI later fails.
+
+You can also deploy manually with the Railway CLI:
+
+```sh
+railway link
+railway up
+```
+
+After generating a public domain, the MCP URL is:
+
+```txt
+https://<your-railway-domain>/mcp
+```
 
 ## HTTP Endpoints
 
@@ -104,7 +163,90 @@ Example streamable HTTP client config:
 }
 ```
 
+For hosted SaaS usage, keep `Authorization` as the auth token for this MCP server and pass user-owned integration credentials as headers. The server uses those headers request-by-request and does not need to store the user's database/API keys.
+
+Example PostHog-only config:
+
+```json
+{
+  "mcpServers": {
+    "data-mcp": {
+      "url": "https://your-domain.example/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_TOKEN}",
+        "X-MCP-Integrations": "posthog",
+        "X-PostHog-Host": "https://us.posthog.com",
+        "X-PostHog-Project-Id": "12345",
+        "X-PostHog-Personal-Api-Key": "phx_..."
+      }
+    }
+  }
+}
+```
+
+Example Postgres, Redis, and PostHog config:
+
+```json
+{
+  "mcpServers": {
+    "data-mcp": {
+      "url": "https://your-domain.example/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_TOKEN}",
+        "X-MCP-Integrations": "postgres,redis,posthog",
+        "X-Postgres-Url": "postgres://readonly_user:password@host:5432/database?sslmode=require",
+        "X-Redis-Url": "redis://readonly_user:password@host:6379/0",
+        "X-PostHog-Host": "https://us.posthog.com",
+        "X-PostHog-Project-Id": "12345",
+        "X-PostHog-Personal-Api-Key": "phx_..."
+      }
+    }
+  }
+}
+```
+
+`X-MCP-Integrations` is optional. If omitted, the server enables every integration that has enough config from request headers or env vars. If present, it restricts the visible tool list to the named integrations. MCP clients should send these headers on every request. Secrets should go in headers, not URL query parameters.
+
+Supported request headers:
+
+| Header | Description |
+| --- | --- |
+| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `convex`, `posthog`. |
+| `X-Query-Timeout-Ms` | Optional per-request SQL timeout override, capped at `60000`. |
+| `X-Postgres-Url` | Direct Postgres URL. Alternative to individual Postgres fields. |
+| `X-Postgres-Host` | Postgres host. |
+| `X-Postgres-Port` | Postgres port. |
+| `X-Postgres-Database` | Postgres database. |
+| `X-Postgres-User` | Read-only Postgres user. |
+| `X-Postgres-Password` | Postgres password. |
+| `X-Postgres-SSL` | Set to `true` to enable SSL. |
+| `X-MySQL-Url` | Direct MySQL URL. Alternative to individual MySQL fields. |
+| `X-MySQL-Host` | MySQL host. |
+| `X-MySQL-Port` | MySQL port. |
+| `X-MySQL-Database` | MySQL database. |
+| `X-MySQL-User` | Read-only MySQL user. |
+| `X-MySQL-Password` | MySQL password. |
+| `X-MySQL-SSL` | Set to `true` to enable SSL. |
+| `X-Redis-Url` | Direct Redis URL, such as `redis://user:password@host:6379/0` or `rediss://...`. |
+| `X-Redis-Host` | Redis host. |
+| `X-Redis-Port` | Redis port. |
+| `X-Redis-Username` | Redis ACL username. |
+| `X-Redis-Password` | Redis password. |
+| `X-Redis-Database` | Redis database number. |
+| `X-Redis-TLS` | Set to `true` to use `rediss://` when not passing `X-Redis-Url`. |
+| `X-Redis-Connect-Timeout-Ms` | Redis connection timeout, capped at `60000`. |
+| `X-Convex-Url` | Convex deployment URL. |
+| `X-Convex-Admin-Key` | Convex deployment admin/deploy key. |
+| `X-Convex-Deploy-Key` | Alias for `X-Convex-Admin-Key`. |
+| `X-Convex-Auth-Token` | Optional app-user JWT for public Convex query calls. |
+| `X-PostHog-Host` | PostHog private API host, such as `https://us.posthog.com`. |
+| `X-PostHog-Project-Id` | Numeric PostHog project ID. |
+| `X-PostHog-Personal-Api-Key` | PostHog personal API key for private API reads. |
+| `X-PostHog-Api-Key` | Alias for `X-PostHog-Personal-Api-Key`. |
+
 ## Environment Variables
+
+Environment variables are still supported for local development, self-hosted single-tenant deployments, or server-owned integrations. For hosted multi-user SaaS, prefer the request headers above so user credentials remain request-scoped instead of stored in this server's env.
 
 ### Server
 
@@ -152,6 +294,21 @@ Use either a URL or individual fields. `MYSQL_URL` wins over individual fields.
 | `MYSQL_SSL` | Set to `true` to enable SSL for individual-field config. |
 | `MYSQL_MAX_CONNECTIONS` | MySQL pool size. Defaults to `10`. |
 
+### Redis
+
+Use either a URL or individual fields. `REDIS_URL` wins over individual fields.
+
+| Variable | Description |
+| --- | --- |
+| `REDIS_URL` | Direct Redis URL, for example `redis://readonly_user:password@host:6379/0` or `rediss://...`. |
+| `REDIS_HOST` | Redis host. |
+| `REDIS_PORT` | Redis port. Defaults to `6379`. |
+| `REDIS_USERNAME` | Redis ACL username. |
+| `REDIS_PASSWORD` | Redis password. |
+| `REDIS_DATABASE` | Redis database number. |
+| `REDIS_TLS` | Set to `true` to use TLS with individual-field config. |
+| `REDIS_CONNECT_TIMEOUT_MS` | Redis connection timeout. Defaults to `10000`, capped at `60000`. |
+
 ### Convex
 
 Convex is admin-first in this server. Set `CONVEX_URL` plus one key: `CONVEX_ADMIN_KEY` or `CONVEX_DEPLOY_KEY`.
@@ -164,6 +321,29 @@ Convex is admin-first in this server. Set `CONVEX_URL` plus one key: `CONVEX_ADM
 | `CONVEX_MAX_PAGE_SIZE` | Default page size for `convex_table_data`. Defaults to `100`, capped at `1000`. |
 | `CONVEX_HEALTH_FUNCTION` | Convex query function used by health checks. Defaults to `health:check`. |
 | `CONVEX_AUTH_TOKEN` | Optional app-user JWT for `convex_query` only when no admin key is set, or when passed per tool call. |
+
+### PostHog
+
+PostHog uses the private REST API with a personal API key. The official `posthog-node` SDK is not used for this integration because it is designed for event capture and feature flag evaluation, not broad read-only project data access.
+
+| Variable | Description |
+| --- | --- |
+| `POSTHOG_HOST` | PostHog private API host. Use `https://us.posthog.com` for US Cloud or `https://eu.posthog.com` for EU Cloud. |
+| `POSTHOG_PROJECT_ID` | Numeric PostHog project ID from `Project settings` -> `Variables`. |
+| `POSTHOG_PERSONAL_API_KEY` | Personal API key from `User settings` -> `Personal API keys`. Use least-privilege read scopes such as Query Read. |
+| `POSTHOG_API_KEY` | Optional alias for `POSTHOG_PERSONAL_API_KEY`. |
+| `POSTHOG_QUERY_MAX_LIMIT` | Default max rows for `posthog_hogql_query`. Defaults to `1000`, capped at `50000`. |
+| `POSTHOG_TIMEOUT_MS` | Request timeout for PostHog API calls. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
+
+Get the PostHog values:
+
+1. Set `POSTHOG_HOST` to your private API host: `https://us.posthog.com` for US Cloud, `https://eu.posthog.com` for EU Cloud, or your self-hosted app URL.
+2. Get `POSTHOG_PROJECT_ID` from `Project settings` -> `Variables` -> `Project ID`. The US Cloud shortcut is `https://us.posthog.com/settings/project#variables`.
+3. Get `POSTHOG_PERSONAL_API_KEY` from `User settings` -> `Personal API keys`. The US Cloud shortcut is `https://us.posthog.com/settings/user-api-keys?preset=mcp_server`.
+4. Create the key with the read scopes needed for your tools, such as `Query Read`, `Project Read`, and any product-specific read scopes you plan to use.
+5. Copy the key immediately; PostHog only shows the value once.
+
+Do not use the public project token or `api_token` for `POSTHOG_PERSONAL_API_KEY`; private read endpoints require a personal API key, usually starting with `phx_`.
 
 Get the Convex key from the Convex Dashboard:
 
@@ -182,6 +362,7 @@ The SQL integrations are read-only by design.
 - Only queries starting with `SELECT`, `WITH`, or `EXPLAIN` are allowed.
 - Multiple statements are rejected.
 - Write and DDL keywords such as `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, and `CREATE` are rejected.
+- The allowed start keywords and forbidden keyword lists live in exported policy sets for easier Postgres/MySQL maintenance.
 - SQL comments are stripped before validation.
 - Quoted strings are stripped before forbidden keyword checks, so `SELECT 'DELETE' AS word` is allowed.
 - A `LIMIT` is added automatically when missing.
@@ -189,6 +370,18 @@ The SQL integrations are read-only by design.
 - MySQL runs queries inside a read-only transaction.
 
 Validation is one layer. Use read-only DB users, read replicas, database permissions, query timeouts, and network allowlists.
+
+## Redis Safety Model
+
+Redis read access is based on an explicit command allowlist in `src/security/redis-policy.ts`.
+
+- Exposed Redis tools call fixed read-only commands such as `GET`, `MGET`, `SCAN`, `HGETALL`, `LRANGE`, `SMEMBERS`, `ZRANGE`, and `INFO`.
+- Write and operational commands such as `SET`, `DEL`, `EXPIRE`, `FLUSHDB`, `CONFIG`, `EVAL`, `SCRIPT`, and `SHUTDOWN` are rejected.
+- Unknown Redis commands are rejected by default.
+- `redis_keys` is available for discovery but returns a warning because `KEYS` can block Redis; prefer `redis_scan` in production.
+- Tool outputs pass through common secret redaction.
+
+Use Redis ACL users restricted to read-only commands, network allowlists, and separate read replicas or non-production caches where possible.
 
 ## Convex Safety Model
 
@@ -204,6 +397,21 @@ Convex is not SQL. The broad read tools use Convex deployment admin-read surface
 Tool outputs pass through secret redaction for common token, password, API key, authorization, cookie, and credential fields. Redaction is a guardrail, not a substitute for avoiding secrets in app tables or logs.
 
 For full historical logs and richer querying, configure Convex log streaming to a sink such as Axiom, Datadog, PostHog, or a webhook, then add that sink as a separate integration.
+
+## PostHog Safety Model
+
+PostHog read access is based on the personal API key scopes you provide.
+
+- `posthog_hogql_query` only allows HogQL that starts with `SELECT`, `WITH`, or `EXPLAIN`.
+- `posthog_query` runs PostHog Query API objects and recursively applies the HogQL read-only policy to embedded `HogQLQuery` blocks.
+- Write and DDL keywords are rejected before queries are sent to PostHog.
+- `OFFSET` is rejected because PostHog does not support it for programmatic Query API pagination.
+- A `LIMIT` is added automatically when missing.
+- `posthog_resource_get` is restricted to an explicit allowlist of common project resource collections.
+- `posthog_api_get` is GET-only and restricted to the configured project path.
+- Tool outputs pass through common secret redaction.
+
+PostHog's `/query` endpoint is intended for ad-hoc analytics and embedded use cases, not bulk exports. Use PostHog batch exports for large or recurring ETL workloads.
 
 ## Architecture
 
@@ -221,11 +429,14 @@ src/
     types.ts
     postgres/
     mysql/
+    redis/
     convex/
+    posthog/
     shared/
   security/
     limits.ts
     redaction.ts
+    redis-policy.ts
     sql-policy.ts
   tenants/
     tenant-config.ts
@@ -252,7 +463,10 @@ export interface Integration {
 
 - Store `MCP_TOKEN`, SQL passwords, and Convex keys in a secret manager.
 - Use read-only SQL users and read replicas whenever possible.
+- Use Redis ACLs with read-only command permissions whenever possible.
 - Treat `CONVEX_ADMIN_KEY` and `CONVEX_DEPLOY_KEY` as high-privilege secrets.
+- Treat `POSTHOG_PERSONAL_API_KEY` as a high-privilege secret and scope it to the minimum read permissions needed.
+- For hosted SaaS, prefer request headers for user-owned integration credentials. If credentials are ever persisted, store them in an encrypted per-workspace vault, not process env vars.
 - Do not log secrets, query results, Convex tokens, or raw tool output by default.
 - Add per-workspace rate limits before public SaaS launch.
 - Move tenant credentials out of env vars into encrypted workspace-scoped config before multi-tenant production use.
