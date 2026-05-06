@@ -36,6 +36,24 @@ export interface DatafastRangeInput {
   fields?: string;
   limit?: number;
   offset?: number;
+  country?: string;
+  region?: string;
+  city?: string;
+  browser?: string;
+  os?: string;
+  device?: string;
+  referrer?: string;
+  hostname?: string;
+  page?: string;
+  entryPage?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmTerm?: string;
+  utmContent?: string;
+  ref?: string;
+  source?: string;
+  via?: string;
 }
 
 export interface DatafastTimeseriesInput extends DatafastRangeInput {
@@ -46,23 +64,8 @@ export interface DatafastVisitorListInput extends DatafastRangeInput {
   visitedPage?: string;
   visitedPageContains?: string;
   completedGoal?: string;
-  country?: string;
-  region?: string;
-  city?: string;
-  browser?: string;
-  os?: string;
-  device?: string;
-  referrer?: string;
-  hostname?: string;
-  utmSource?: string;
-  utmMedium?: string;
-  utmCampaign?: string;
-  utmTerm?: string;
-  utmContent?: string;
-  ref?: string;
-  source?: string;
-  via?: string;
   isCustomer?: boolean;
+  hasRevenue?: boolean;
 }
 
 export interface DatafastAdapter {
@@ -155,6 +158,24 @@ export function createDatafastAdapter(config: DatafastConfig): DatafastAdapter {
       fields: input.fields,
       limit: capLimit(input.limit),
       offset: normalizeOffset(input.offset),
+      country: input.country,
+      region: input.region,
+      city: input.city,
+      browser: input.browser,
+      os: input.os,
+      device: input.device,
+      referrer: input.referrer,
+      hostname: input.hostname,
+      page: input.page,
+      entry_page: input.entryPage,
+      utm_source: input.utmSource,
+      utm_medium: input.utmMedium,
+      utm_campaign: input.utmCampaign,
+      utm_term: input.utmTerm,
+      utm_content: input.utmContent,
+      ref: input.ref,
+      source: input.source,
+      via: input.via,
     };
   }
 
@@ -239,6 +260,7 @@ export function createDatafastAdapter(config: DatafastConfig): DatafastAdapter {
         source: input.source,
         via: input.via,
         isCustomer: input.isCustomer ? "true" : undefined,
+        hasRevenue: input.hasRevenue ? "true" : undefined,
       });
     },
 

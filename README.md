@@ -63,6 +63,7 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `datafast_website` | Get one DataFast website's settings. |
 | `datafast_analytics_overview` | Get aggregate visitors, sessions, revenue, and conversion metrics. |
 | `datafast_analytics_timeseries` | Get analytics metrics over time. |
+| `datafast_revenue_summary` | Get dashboard-style revenue totals and revenue breakdowns from time series data. |
 | `datafast_analytics_breakdown` | Get ranked breakdowns for pages, referrers, countries, campaigns, goals, and more. |
 | `datafast_realtime` | Get realtime visitor count. |
 | `datafast_realtime_map` | Get active visitors, recent events, and recent payments for the realtime map. |
@@ -422,7 +423,7 @@ DataFast uses the official API directly. Prefer a least-privilege `dft_` account
 
 The DataFast integration is GET/read-only only.
 
-- Exposed tools mirror read features from the official `@datafast/cli`: analytics, visitors, account metadata, websites, goals, alerts, and funnels.
+- Exposed tools mirror read features from the official `@datafast/cli`: filterable analytics, visitors including revenue-event filters, account metadata, websites, goals, alerts, and funnels.
 - Write operations from the official CLI/MCP, such as creating websites, goals, payments, alerts, funnels, tokens, API keys, or team members, are not exposed.
 - Tokens are passed in headers or env vars, never URL query parameters.
 - List outputs are capped with `DATAFAST_MAX_RESULTS` or request header overrides, up to `250`.

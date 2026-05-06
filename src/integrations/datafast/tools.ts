@@ -41,17 +41,64 @@ const rangeSchema = {
   offset: z.number().int().nonnegative().optional().describe("Pagination offset."),
 };
 
+const analyticsFilterSchema = {
+  country: z.string().optional().describe("Filter analytics by country name or code. Comma-separated values are supported."),
+  region: z.string().optional().describe("Filter analytics by region/state. Comma-separated values are supported."),
+  city: z.string().optional().describe("Filter analytics by city. Comma-separated values are supported."),
+  browser: z.string().optional().describe("Filter analytics by browser, e.g. Chrome or Safari."),
+  os: z.string().optional().describe("Filter analytics by operating system, e.g. Mac OS, Windows, iOS, Android."),
+  device: z.string().optional().describe("Filter analytics by device type: desktop, mobile, or tablet."),
+  referrer: z.string().optional().describe("Filter analytics by referrer domain or popular referrer name."),
+  hostname: z.string().optional().describe("Filter analytics by hostname/domain."),
+  page: z.string().optional().describe("Filter analytics by page path/URL."),
+  entryPage: z.string().optional().describe("Filter analytics by entry page path/URL."),
+  utmSource: z.string().optional().describe("Filter analytics by UTM source."),
+  utmMedium: z.string().optional().describe("Filter analytics by UTM medium."),
+  utmCampaign: z.string().optional().describe("Filter analytics by UTM campaign."),
+  utmTerm: z.string().optional().describe("Filter analytics by UTM term."),
+  utmContent: z.string().optional().describe("Filter analytics by UTM content."),
+  ref: z.string().optional().describe("Filter analytics by ref URL parameter."),
+  source: z.string().optional().describe("Filter analytics by source URL parameter."),
+  via: z.string().optional().describe("Filter analytics by via URL parameter."),
+};
+
+const analyticsRangeSchema = { ...rangeSchema, ...analyticsFilterSchema };
+
+const visitorFilterSchema = {
+  visitedPage: z.string().optional(),
+  visitedPageContains: z.string().optional(),
+  completedGoal: z.string().optional(),
+  country: z.string().optional(),
+  region: z.string().optional(),
+  city: z.string().optional(),
+  browser: z.string().optional(),
+  os: z.string().optional(),
+  device: z.string().optional(),
+  referrer: z.string().optional(),
+  hostname: z.string().optional(),
+  utmSource: z.string().optional(),
+  utmMedium: z.string().optional(),
+  utmCampaign: z.string().optional(),
+  utmTerm: z.string().optional(),
+  utmContent: z.string().optional(),
+  ref: z.string().optional(),
+  source: z.string().optional(),
+  via: z.string().optional(),
+  isCustomer: z.boolean().optional(),
+  hasRevenue: z.boolean().optional().describe("Alias for visitors with revenue/payment events."),
+};
+
 export function registerDatafastTools(server: McpServer, defaultConfig: DatafastConfig) {
   registerDatafastSimpleTool(server, "datafast_account", "[DataFast] Get authenticated account metadata.", {}, (args, adapter) => adapter.getAccount());
   registerDatafastSimpleTool(server, "datafast_websites", "[DataFast] List websites visible to the token.", {}, (args, adapter) => adapter.listWebsites());
   registerDatafastSimpleTool(server, "datafast_website", "[DataFast] Get one website's settings.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getWebsite(args.websiteId));
-  registerDatafastSimpleTool(server, "datafast_analytics_overview", "[DataFast] Get aggregate analytics metrics such as visitors, sessions, revenue, and conversion rate.", rangeSchema, (args: DatafastRangeInput, adapter) => adapter.getOverview(args));
-  registerDatafastSimpleTool(server, "datafast_analytics_timeseries", "[DataFast] Get analytics metrics over time.", { ...rangeSchema, interval: z.enum(["hour", "day", "week", "month"]).optional() }, (args: DatafastTimeseriesInput, adapter) => adapter.getTimeseries(args));
-  registerDatafastSimpleTool(server, "datafast_revenue_summary", "[DataFast] Get revenue, revenue breakdown, visitors, sessions, and conversion totals from the DataFast time-series endpoint. Use this for dashboard-style revenue questions like last24h.", rangeSchema, (args: DatafastRangeInput, adapter) => adapter.getRevenueSummary(args));
-  registerDatafastSimpleTool(server, "datafast_analytics_breakdown", "[DataFast] Get ranked analytics breakdowns for pages, referrers, countries, campaigns, goals, and more.", { ...rangeSchema, breakdown: breakdownSchema }, (args: DatafastRangeInput & { breakdown: DatafastBreakdown }, adapter) => adapter.getBreakdown(args.breakdown, args));
+  registerDatafastSimpleTool(server, "datafast_analytics_overview", "[DataFast] Get aggregate analytics metrics such as visitors, sessions, revenue, and conversion rate.", analyticsRangeSchema, (args: DatafastRangeInput, adapter) => adapter.getOverview(args));
+  registerDatafastSimpleTool(server, "datafast_analytics_timeseries", "[DataFast] Get analytics metrics over time.", { ...analyticsRangeSchema, interval: z.enum(["hour", "day", "week", "month"]).optional() }, (args: DatafastTimeseriesInput, adapter) => adapter.getTimeseries(args));
+  registerDatafastSimpleTool(server, "datafast_revenue_summary", "[DataFast] Get revenue, revenue breakdown, visitors, sessions, and conversion totals from the DataFast time-series endpoint. Use this for dashboard-style revenue questions like last24h.", analyticsRangeSchema, (args: DatafastRangeInput, adapter) => adapter.getRevenueSummary(args));
+  registerDatafastSimpleTool(server, "datafast_analytics_breakdown", "[DataFast] Get ranked analytics breakdowns for pages, referrers, countries, campaigns, goals, and more.", { ...analyticsRangeSchema, breakdown: breakdownSchema }, (args: DatafastRangeInput & { breakdown: DatafastBreakdown }, adapter) => adapter.getBreakdown(args.breakdown, args));
   registerDatafastSimpleTool(server, "datafast_realtime", "[DataFast] Get realtime visitor count.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getRealtime(args.websiteId));
   registerDatafastSimpleTool(server, "datafast_realtime_map", "[DataFast] Get realtime map data: active visitors, recent events, and recent payments.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.getRealtimeMap(args.websiteId));
-  registerDatafastSimpleTool(server, "datafast_visitors", "[DataFast] Search visitors by page, goal, source, device, location, campaign, or customer status.", { ...rangeSchema, visitedPage: z.string().optional(), visitedPageContains: z.string().optional(), completedGoal: z.string().optional(), country: z.string().optional(), region: z.string().optional(), city: z.string().optional(), browser: z.string().optional(), os: z.string().optional(), device: z.string().optional(), referrer: z.string().optional(), hostname: z.string().optional(), utmSource: z.string().optional(), utmMedium: z.string().optional(), utmCampaign: z.string().optional(), utmTerm: z.string().optional(), utmContent: z.string().optional(), ref: z.string().optional(), source: z.string().optional(), via: z.string().optional(), isCustomer: z.boolean().optional() }, (args: DatafastVisitorListInput, adapter) => adapter.listVisitors(args));
+  registerDatafastSimpleTool(server, "datafast_visitors", "[DataFast] Search visitors by page, goal, source, device, location, campaign, customer status, or revenue events.", { ...rangeSchema, ...visitorFilterSchema }, (args: DatafastVisitorListInput, adapter) => adapter.listVisitors(args));
   registerDatafastSimpleTool(server, "datafast_visitor", "[DataFast] Get one visitor profile and activity details.", { visitorId: z.string().min(1), websiteId: z.string().optional() }, (args: { visitorId: string; websiteId?: string }, adapter) => adapter.getVisitor(args.visitorId, args.websiteId));
   registerDatafastSimpleTool(server, "datafast_goals", "[DataFast] List custom goals for a website.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.listGoals(args.websiteId));
   registerDatafastSimpleTool(server, "datafast_alerts", "[DataFast] List alerts for a website.", { websiteId: z.string().optional() }, (args: { websiteId?: string }, adapter) => adapter.listAlerts(args.websiteId));

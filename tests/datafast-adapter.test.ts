@@ -81,6 +81,7 @@ describe("datafast adapter", () => {
       completedGoal: "signup",
       utmCampaign: "launch",
       isCustomer: true,
+      hasRevenue: true,
     });
 
     const { url } = lastFetchCall();
@@ -89,6 +90,29 @@ describe("datafast adapter", () => {
     expect(url.searchParams.get("completedGoal")).toBe("signup");
     expect(url.searchParams.get("utm_campaign")).toBe("launch");
     expect(url.searchParams.get("isCustomer")).toBe("true");
+    expect(url.searchParams.get("hasRevenue")).toBe("true");
+  });
+
+  test("maps analytics filters to DataFast API query parameters", async () => {
+    mockSuccess([]);
+
+    await createAdapter().getTimeseries({
+      country: "United States,Canada",
+      device: "mobile",
+      utmCampaign: "launch",
+      page: "/pricing",
+      entryPage: "/signup",
+      hostname: "example.com",
+    });
+
+    const { url } = lastFetchCall();
+    expect(url.pathname).toBe("/api/v1/analytics/timeseries");
+    expect(url.searchParams.get("country")).toBe("United States,Canada");
+    expect(url.searchParams.get("device")).toBe("mobile");
+    expect(url.searchParams.get("utm_campaign")).toBe("launch");
+    expect(url.searchParams.get("page")).toBe("/pricing");
+    expect(url.searchParams.get("entry_page")).toBe("/signup");
+    expect(url.searchParams.get("hostname")).toBe("example.com");
   });
 
   test("uses time-series totals for revenue summary with dashboard periods", async () => {
