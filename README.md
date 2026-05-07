@@ -1,6 +1,6 @@
 # Data MCP Server
 
-A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, MongoDB, Convex, PostHog, and DataFast.
+A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, MongoDB, Convex, PostHog, DataFast, and Sentry.
 
 It exposes one authenticated MCP endpoint and a modular integration registry, so future data sources can be added by dropping in a new integration module and registering it.
 
@@ -13,6 +13,7 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 - Exposes Convex admin-read tools for functions, schemas, tables, logs, slow function summaries, and sandboxed read-only queries.
 - Exposes PostHog read-only API tools for HogQL, Query API objects, project metadata, schema, common resources, and project-scoped GET endpoints.
 - Exposes DataFast read-only analytics, visitor, website, goal, alert, and funnel tools.
+- Exposes Sentry read-only API tools for organizations, projects, teams, issues, events, releases, tags, project DSNs, traces, replays, profiles, attachments, and docs.
 - Keeps Convex mutations/actions disabled in v1.
 - Uses bearer-token auth at `/mcp` through `MCP_TOKEN`.
 - Supports request-scoped integration credentials through MCP client headers, so hosted users only see tools for integrations they configure.
@@ -79,6 +80,38 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `datafast_team` | List website team members. |
 | `datafast_api_keys` | List website API key metadata with key values redacted. |
 | `datafast_access_tokens` | List account access token metadata with token values redacted. |
+| `sentry_whoami` | Get the authenticated Sentry user for the configured token. |
+| `sentry_organizations` | List Sentry organizations visible to the token. |
+| `sentry_organization` | Get one Sentry organization by slug. |
+| `sentry_projects` | List projects in a Sentry organization. |
+| `sentry_project` | Get one project by slug or numeric ID. |
+| `sentry_teams` | List teams in a Sentry organization. |
+| `sentry_releases` | List recent Sentry releases in an organization or project. |
+| `sentry_issues` | Search grouped Sentry issues. |
+| `sentry_issue` | Get one Sentry issue. |
+| `sentry_issue_details` | Get an issue plus latest event, external links, related replay IDs, and existing Seer/autofix state. |
+| `sentry_issue_events` | List events for a Sentry issue. |
+| `sentry_issue_event` | Get a specific event for a Sentry issue. |
+| `sentry_issue_tag_values` | Get tag value distribution for a Sentry issue. |
+| `sentry_issue_external_links` | Get external tracker links attached to a Sentry issue. |
+| `sentry_issue_autofix_state` | Read existing Seer/autofix state without starting analysis. |
+| `sentry_issue_replay_ids` | Find replay IDs related to a Sentry issue. |
+| `sentry_project_dsns` | List Sentry project client keys and DSNs. |
+| `sentry_event_search` | Search Sentry events, logs, spans, profiles, metrics, counts, and aggregations. |
+| `sentry_tags` | List searchable Sentry tags/fields for issue or event searches. |
+| `sentry_trace_meta` | Get high-level trace metadata. |
+| `sentry_trace` | Get trace span tree data by trace ID. |
+| `sentry_replays` | Search Sentry session replays. |
+| `sentry_replay` | Get one Sentry replay by ID. |
+| `sentry_replay_recording_segments` | Get raw replay recording segments. |
+| `sentry_event_attachments` | List attachment metadata for an event. |
+| `sentry_event_attachment` | Download one event attachment with byte caps. |
+| `sentry_profile_flamegraph` | Get CPU profiling flamegraph data for a transaction. |
+| `sentry_profile` | Get one transaction profile by profile ID. |
+| `sentry_profile_chunk` | Get one continuous profile chunk. |
+| `sentry_resource` | Resolve common Sentry resources by URL or type and ID. |
+| `sentry_docs_search` | Search Sentry documentation. |
+| `sentry_doc` | Fetch raw markdown for a Sentry documentation page. |
 
 ## Quick Start
 
@@ -108,6 +141,8 @@ POSTHOG_PROJECT_ID=12345
 POSTHOG_PERSONAL_API_KEY=phx_...
 DATAFAST_TOKEN=dft_...
 DATAFAST_WEBSITE_ID=your_datafast_website_id
+SENTRY_ACCESS_TOKEN=sntrys_...
+SENTRY_ORGANIZATION_SLUG=your-sentry-org
 ```
 
 Start locally:
@@ -138,7 +173,7 @@ GitHub Actions CI runs on every push and pull request. It installs dependencies,
 
 ## Deploy On Railway
 
-Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, MongoDB, Convex, and PostHog.
+Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, MongoDB, Convex, PostHog, DataFast, and Sentry.
 
 The repository includes `railway.json` for Dockerfile-based deploys and `/health` health checks.
 
@@ -247,7 +282,7 @@ Supported request headers:
 
 | Header | Description |
 | --- | --- |
-| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `mongodb`, `convex`, `posthog`, `datafast`. |
+| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `mongodb`, `convex`, `posthog`, `datafast`, `sentry`. |
 | `X-Query-Timeout-Ms` | Optional per-request SQL timeout override, capped at `60000`. |
 | `X-Postgres-Url` | Direct Postgres URL. Alternative to individual Postgres fields. |
 | `X-Postgres-Host` | Postgres host. |
@@ -292,6 +327,16 @@ Supported request headers:
 | `X-DataFast-Api-Base` | Optional DataFast API base. Defaults to `https://datafa.st`. |
 | `X-DataFast-Max-Results` | DataFast result cap, capped at `250`. |
 | `X-DataFast-Timeout-Ms` | DataFast request timeout, capped at `60000`. |
+| `X-Sentry-Access-Token` | Sentry user auth token with read scopes. |
+| `X-Sentry-Auth-Token` | Alias for `X-Sentry-Access-Token`. |
+| `X-Sentry-Token` | Alias for `X-Sentry-Access-Token`. |
+| `X-Sentry-Organization` | Default Sentry organization slug for organization-scoped tools. |
+| `X-Sentry-Organization-Slug` | Alias for `X-Sentry-Organization`. |
+| `X-Sentry-Api-Base` | Optional Sentry API base. Defaults to `https://sentry.io`. |
+| `X-Sentry-Host` | Alias for `X-Sentry-Api-Base`; accepts `sentry.io`, `us.sentry.io`, or a self-hosted origin. |
+| `X-Sentry-Region-Url` | Optional Sentry SaaS regional URL for organization-scoped reads, such as `https://us.sentry.io`. |
+| `X-Sentry-Max-Results` | Sentry result cap, capped at `100`. |
+| `X-Sentry-Timeout-Ms` | Sentry request timeout, capped at `60000`. |
 
 ## Environment Variables
 
@@ -420,6 +465,23 @@ DataFast uses the official API directly. Prefer a least-privilege `dft_` account
 | `DATAFAST_MAX_RESULTS` | Default result cap. Defaults to `100`, capped at `250`. |
 | `DATAFAST_TIMEOUT_MS` | Request timeout. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
 
+### Sentry
+
+Sentry uses the REST API directly. This server does not proxy `https://mcp.sentry.dev/mcp` because the official hosted MCP includes OAuth flows and write-capable tools for project/team/issue management.
+
+| Variable | Description |
+| --- | --- |
+| `SENTRY_API_BASE` | Sentry API base. Defaults to `https://sentry.io`. For self-hosted Sentry, use your Sentry origin. |
+| `SENTRY_HOST` | Optional alias for `SENTRY_API_BASE`; accepts a host like `sentry.io` or `sentry.example.com`. |
+| `SENTRY_ACCESS_TOKEN` | Sentry user auth token. Use least-privilege read scopes such as `org:read`, `project:read`, `team:read`, and `event:read`. |
+| `SENTRY_AUTH_TOKEN` | Optional alias for `SENTRY_ACCESS_TOKEN`. |
+| `SENTRY_TOKEN` | Optional alias for `SENTRY_ACCESS_TOKEN`. |
+| `SENTRY_ORGANIZATION_SLUG` | Optional default organization slug for organization-scoped tools. |
+| `SENTRY_ORGANIZATION` | Optional alias for `SENTRY_ORGANIZATION_SLUG`. |
+| `SENTRY_REGION_URL` | Optional Sentry SaaS regional URL, such as `https://us.sentry.io`. Usually discovered by `sentry_organizations`. |
+| `SENTRY_MAX_RESULTS` | Default result cap. Defaults to `25`, capped at `100`. |
+| `SENTRY_TIMEOUT_MS` | Request timeout. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
+
 ## DataFast Safety Model
 
 The DataFast integration is GET/read-only only.
@@ -428,6 +490,20 @@ The DataFast integration is GET/read-only only.
 - Write operations from the official CLI/MCP, such as creating websites, goals, payments, alerts, funnels, tokens, API keys, or team members, are not exposed.
 - Tokens are passed in headers or env vars, never URL query parameters.
 - List outputs are capped with `DATAFAST_MAX_RESULTS` or request header overrides, up to `250`.
+- Tool outputs pass through common secret redaction.
+
+## Sentry Safety Model
+
+The Sentry integration is read-only. Sentry account-data tools use GET-only REST API calls. `sentry_docs_search` uses Sentry's official read-only documentation search endpoint, which is a POST because that endpoint accepts a JSON search body.
+
+- Exposed tools cover read-side debugging workflows: organizations, projects, teams, releases, issues, issue events, event search, tags, project DSNs, traces, replays, profiles, event attachments, and Sentry documentation.
+- Write tools from the official Sentry MCP, such as creating projects/teams/DSNs or updating issues/projects, are not exposed.
+- `analyze_issue_with_seer` from the official Sentry MCP is not exposed because it can start a new Seer/autofix analysis. `sentry_issue_autofix_state` only reads existing state.
+- `use_sentry` from the official Sentry MCP is not exposed because it is an embedded-agent wrapper that can route to write-capable tools depending on granted skills.
+- Sentry event search uses Sentry search syntax and API fields, not SQL.
+- Results are capped with `SENTRY_MAX_RESULTS` or request header overrides, up to `100`.
+- Attachment downloads are capped by the tool `maxBytes` argument, up to `5000000` bytes.
+- Sentry SaaS region URLs can be discovered with `sentry_organizations` and passed as `regionUrl` or `X-Sentry-Region-Url`.
 - Tool outputs pass through common secret redaction.
 
 Get the Convex key from the Convex Dashboard:
@@ -531,6 +607,7 @@ src/
     redis/
     mongodb/
     datafast/
+    sentry/
     convex/
     posthog/
     shared/
@@ -569,6 +646,7 @@ export interface Integration {
 - Use read-only MongoDB users and Atlas/network allowlists whenever possible.
 - Treat `CONVEX_ADMIN_KEY` and `CONVEX_DEPLOY_KEY` as high-privilege secrets.
 - Treat `POSTHOG_PERSONAL_API_KEY` as a high-privilege secret and scope it to the minimum read permissions needed.
+- Treat `SENTRY_ACCESS_TOKEN` as a high-privilege secret and scope it to the minimum read permissions needed.
 - For hosted SaaS, prefer request headers for user-owned integration credentials. If credentials are ever persisted, store them in an encrypted per-workspace vault, not process env vars.
 - Do not log secrets, query results, Convex tokens, or raw tool output by default.
 - Add per-workspace rate limits before public SaaS launch.

@@ -6,6 +6,7 @@ import { posthogIntegration } from "./posthog/index.js";
 import { redisIntegration } from "./redis/index.js";
 import { mongodbIntegration } from "./mongodb/index.js";
 import { datafastIntegration } from "./datafast/index.js";
+import { sentryIntegration } from "./sentry/index.js";
 
 export const integrations: Integration[] = [
   postgresIntegration,
@@ -15,6 +16,7 @@ export const integrations: Integration[] = [
   redisIntegration,
   mongodbIntegration,
   datafastIntegration,
+  sentryIntegration,
 ];
 
 export async function closeIntegrations() {

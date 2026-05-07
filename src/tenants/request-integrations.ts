@@ -5,10 +5,11 @@ import { isMongodbConfigured, loadMongodbConfigFromHeaders } from "../integratio
 import { isPostgresConfigured, loadPostgresConfigFromHeaders } from "../integrations/postgres/config.js";
 import { isPosthogConfigured, loadPosthogConfigFromHeaders } from "../integrations/posthog/config.js";
 import { isRedisConfigured, loadRedisConfigFromHeaders } from "../integrations/redis/config.js";
+import { isSentryConfigured, loadSentryConfigFromHeaders } from "../integrations/sentry/config.js";
 import { getHeader, type HeaderRecord } from "../server/request-context.js";
 import type { IntegrationName, TenantConfig } from "./tenant-config.js";
 
-const integrationNames: IntegrationName[] = ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "datafast"];
+const integrationNames: IntegrationName[] = ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "datafast", "sentry"];
 
 export function resolveRequestIntegrationNames(
   headers: HeaderRecord | undefined,
@@ -48,6 +49,8 @@ function getConfiguredIntegrationNames(headers: HeaderRecord | undefined): Integ
         return isMongodbConfigured(loadMongodbConfigFromHeaders(headers));
       case "datafast":
         return isDatafastConfigured(loadDatafastConfigFromHeaders(headers));
+      case "sentry":
+        return isSentryConfigured(loadSentryConfigFromHeaders(headers));
     }
   });
 }

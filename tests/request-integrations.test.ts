@@ -4,7 +4,7 @@ import type { TenantConfig } from "../src/tenants/tenant-config.js";
 
 const tenantConfig: TenantConfig = {
   workspaceId: "test",
-  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "datafast"],
+  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "datafast", "sentry"],
   limits: {
     queryMaxLimit: 100,
     queryTimeoutMs: 1_000,
@@ -87,5 +87,18 @@ describe("resolveRequestIntegrationNames", () => {
         tenantConfig,
       ),
     ).toEqual(["datafast"]);
+  });
+
+  test("enables sentry from request headers", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "sentry",
+          "x-sentry-access-token": "sntrys_test",
+          "x-sentry-organization": "acme",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["sentry"]);
   });
 });
