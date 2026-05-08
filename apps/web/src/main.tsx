@@ -8,14 +8,8 @@ import './index.css'
 import { router } from './router'
 
 const convex = new ConvexReactClient(
-  import.meta.env.VITE_CONVEX_URL ?? 'https://placeholder.convex.cloud',
+  import.meta.env.VITE_CONVEX_URL
 )
-
-function AppRouter() {
-  const auth = useAuth()
-
-  return <RouterProvider router={router} context={{ auth }} />
-}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -27,7 +21,7 @@ createRoot(document.getElementById('root')!).render(
       }
     >
       <ConvexProviderWithAuthKit client={convex} useAuth={useAuth}>
-        <AppRouter />
+        <RouterProvider router={router} />
       </ConvexProviderWithAuthKit>
     </AuthKitProvider>
   </StrictMode>,

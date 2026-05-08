@@ -1,47 +1,33 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useAuth } from '@workos-inc/authkit-react'
+import { useEffect, useRef } from 'react'
 import { Button } from '#components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#components/ui/card'
 
 export const Route = createFileRoute('/login')({
   component: LoginPage,
 })
 
 function LoginPage() {
-  const { user, signIn, signUp, signOut, isLoading } = useAuth()
+  const { isLoading, signIn, user } = useAuth()
+  const navigate = useNavigate()
+  const hasStartedRedirect = useRef(false)
+
+  useEffect(() => {
+    if (isLoading) return
+
+    if (user) {
+      void navigate({ to: '/app', replace: true })
+      return
+    }
+
+    if (hasStartedRedirect.current) return
+    hasStartedRedirect.current = true
+    void signIn()
+  }, [isLoading, navigate, signIn, user])
 
   return (
-    <main className="mx-auto flex min-h-[calc(100svh-73px)] max-w-md items-center px-5 py-10">
-      <Card className="w-full">
-        <CardHeader>
-          <CardTitle>Sign in to Data MCP</CardTitle>
-          <CardDescription>
-            Create an account or sign in to manage your workspace.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          {user ? (
-            <>
-              <p className="text-sm text-muted-foreground">Signed in as {user.email}</p>
-              <Button asChild>
-                <a href="/app">Continue to dashboard</a>
-              </Button>
-              <Button variant="outline" onClick={() => signOut()}>
-                Sign out
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button disabled={isLoading} onClick={() => signIn()}>
-                Sign in
-              </Button>
-              <Button disabled={isLoading} variant="outline" onClick={() => signUp()}>
-                Create account
-              </Button>
-            </>
-          )}
-        </CardContent>
-      </Card>
+    <main className="flex min-h-svh items-center justify-center px-5">
+      <Button disabled size="lg">Redirecting to login...</Button>
     </main>
   )
 }

@@ -1,124 +1,346 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { CheckCircle2, Copy, ShieldCheck, Users } from 'lucide-react'
-import { useState } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
+import { api } from '@data-mcp/backend/api'
+import { integrationCatalog, stringifyInstallConfig } from '@data-mcp/shared'
+import { Check, Copy } from 'lucide-react'
+import { useAction, useMutation, useQuery } from 'convex/react'
+import { Dialog as DialogPrimitive } from 'radix-ui'
+import { useEffect } from 'react'
+import { Badge } from '#components/ui/badge'
 import { Button } from '#components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#components/ui/card'
-import { Input } from '#components/ui/input'
-import { Label } from '#components/ui/label'
+import { Checkbox } from '#components/ui/checkbox'
 import { useCurrentOrg } from '#hooks/use-current-org'
+import { useSetupWizard } from '#hooks/use-setup-wizard'
 
 export const Route = createFileRoute('/app/')({
-  component: DashboardPage,
+  component: SetupPage,
 })
 
-function DashboardPage() {
-  const { currentOrg, currentUser, createOrg, isLoading, orgs } = useCurrentOrg()
-  const [orgName, setOrgName] = useState('My workspace')
-  const [isCreating, setIsCreating] = useState(false)
+function SetupPage() {
+  const { currentOrg, isLoading } = useCurrentOrg()
+  const step = useSetupWizard((state) => state.step)
+  const selectedIntegrations = useSetupWizard((state) => state.selectedIntegrations)
+  const issuedToken = useSetupWizard((state) => state.issuedToken)
+  const isSecretModalOpen = useSetupWizard((state) => state.isSecretModalOpen)
+  const isSecretRevealed = useSetupWizard((state) => state.isSecretRevealed)
+  const isSavingIntegrations = useSetupWizard((state) => state.isSavingIntegrations)
+  const isIssuingToken = useSetupWizard((state) => state.isIssuingToken)
+  const setStep = useSetupWizard((state) => state.setStep)
+  const setSelectedIntegrations = useSetupWizard((state) => state.setSelectedIntegrations)
+  const toggleIntegration = useSetupWizard((state) => state.toggleIntegration)
+  const setIssuedToken = useSetupWizard((state) => state.setIssuedToken)
+  const setIsSecretModalOpen = useSetupWizard((state) => state.setIsSecretModalOpen)
+  const setIsSecretRevealed = useSetupWizard((state) => state.setIsSecretRevealed)
+  const setIsSavingIntegrations = useSetupWizard((state) => state.setIsSavingIntegrations)
+  const setIsIssuingToken = useSetupWizard((state) => state.setIsIssuingToken)
+  const integrationSetups = useQuery(
+    api.onboarding.getIntegrationSetups,
+    currentOrg ? { orgId: currentOrg._id } : 'skip',
+  )
+  const mcpTokens = useQuery(api.mcpTokens.listForOrg, currentOrg ? { orgId: currentOrg._id } : 'skip')
+  const saveSelectedIntegrations = useMutation(api.onboarding.saveSelectedIntegrations)
+  const issueMcpToken = useAction(api.mcpTokens.issueMcpToken)
+  const selectedItems = integrationCatalog.filter((integration) =>
+    selectedIntegrations.includes(integration.id),
+  )
+  const mcpServerUrl = import.meta.env.VITE_MCP_SERVER_URL ?? 'https://mcp.comie.dev/mcp'
+  const installConfig = stringifyInstallConfig({
+    serverUrl: mcpServerUrl,
+    mcpToken: issuedToken ?? 'mcp_live_GENERATE_A_TOKEN_BELOW',
+    selectedIntegrations,
+  })
+  const displayInstallConfig = stringifyInstallConfig({
+    serverUrl: mcpServerUrl,
+    mcpToken: issuedToken ? 'mcp_live_REVEAL_AND_COPY_FROM_MODAL' : 'mcp_live_GENERATE_A_TOKEN_BELOW',
+    selectedIntegrations,
+  })
 
-  async function handleCreateOrg() {
-    const name = orgName.trim()
-    if (!name) return
+  useEffect(() => {
+    if (!currentOrg || integrationSetups === undefined) return
 
-    setIsCreating(true)
+    const persisted = integrationSetups
+      .filter((setup) => setup.selected)
+      .map((setup) => setup.integration)
+    if (persisted.length > 0) setSelectedIntegrations(persisted)
+  }, [currentOrg, integrationSetups, setSelectedIntegrations])
+
+  async function handleSaveIntegrations() {
+    if (!currentOrg || selectedIntegrations.length === 0) return
+
+    setIsSavingIntegrations(true)
     try {
-      await createOrg({ name })
+      await saveSelectedIntegrations({ orgId: currentOrg._id, integrations: selectedIntegrations })
+      setIssuedToken(null)
+      setStep(3)
     } finally {
-      setIsCreating(false)
+      setIsSavingIntegrations(false)
+    }
+  }
+
+  async function handleIssueToken() {
+    if (!currentOrg || selectedIntegrations.length === 0) return
+
+    setIsIssuingToken(true)
+    try {
+      const result = await issueMcpToken({
+        orgId: currentOrg._id,
+        name: 'Workspace MCP token',
+        enabledIntegrations: selectedIntegrations,
+      })
+      setIssuedToken(result.token)
+      setIsSecretRevealed(false)
+      setIsSecretModalOpen(true)
+    } finally {
+      setIsIssuingToken(false)
     }
   }
 
   return (
     <section className="grid gap-6">
-      <div>
-        <p className="text-sm text-muted-foreground">Workspace setup</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">Get connected</h1>
-        <p className="mt-3 max-w-2xl text-muted-foreground">
-          Create a workspace, choose the tools your team wants to use, and generate a secure
-          install config for your AI assistant.
-        </p>
+      <OneTimeSecretDialog
+        installConfig={installConfig}
+        isOpen={isSecretModalOpen && Boolean(issuedToken)}
+        isRevealed={isSecretRevealed}
+        onOpenChange={setIsSecretModalOpen}
+        onRevealChange={setIsSecretRevealed}
+        token={issuedToken}
+      />
+
+      <div className="grid gap-3">
+        <h1 className="text-4xl font-semibold tracking-tight">Setup</h1>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <StepPill active={step === 1} done={Boolean(currentOrg)} label="Step 1" title="Workspace" />
+          <StepPill active={step === 2} done={selectedIntegrations.length > 0} label="Step 2" title="Tools" />
+          <StepPill active={step === 3} done={Boolean(issuedToken)} label="Step 3" title="Install" />
+        </div>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Workspace</CardTitle>
-          <CardDescription>
-            We keep setup progress and token references here. Private API keys stay on your machine.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
-          <div className="grid gap-2">
-            <Label htmlFor="org-name">Current workspace</Label>
+
+      {step === 1 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Step 1: Workspace</CardTitle>
+            <CardDescription>Your default workspace is created automatically when you sign in.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
             {currentOrg ? (
               <div className="rounded-xl border bg-muted/40 px-4 py-3">
                 <p className="font-medium">{currentOrg.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {orgs?.length ?? 0} workspace memberships linked to {currentUser?.email ?? 'this user'}.
-                </p>
+                <p className="text-sm text-muted-foreground">Workspace ready.</p>
               </div>
             ) : (
-              <Input
-                id="org-name"
-                value={orgName}
-                onChange={(event) => setOrgName(event.target.value)}
-                placeholder="Workspace name"
-              />
+              <div className="rounded-xl border bg-muted/40 px-4 py-3">
+                <p className="font-medium">Preparing workspace...</p>
+                <p className="text-sm text-muted-foreground">This should only take a moment after login.</p>
+              </div>
             )}
-          </div>
-          {!currentOrg ? (
-            <Button disabled={isLoading || isCreating || !orgName.trim()} onClick={handleCreateOrg}>
-              {isCreating ? 'Creating...' : 'Create workspace'}
+            <Button className="w-fit" disabled={isLoading || !currentOrg} onClick={() => setStep(2)}>
+              Continue
             </Button>
-          ) : null}
-        </CardContent>
-      </Card>
-      <div className="grid gap-4 md:grid-cols-3">
-        {[
-          {
-            icon: ShieldCheck,
-            title: 'Account access',
-            description: 'Sign in securely and invite the teammates who need this setup.',
-          },
-          {
-            icon: CheckCircle2,
-            title: 'Choose tools',
-            description: 'Select the data sources your assistant should be able to query.',
-          },
-          {
-            icon: Copy,
-            title: 'Copy config',
-            description: 'Paste the generated setup into your AI client and add keys locally.',
-          },
-        ].map((item) => (
-          <Card key={item.title}>
-            <CardHeader>
-              <item.icon className="size-5 text-muted-foreground" />
-              <CardTitle>{item.title}</CardTitle>
-              <CardDescription>{item.description}</CardDescription>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Recommended path</CardTitle>
-          <CardDescription>
-            Choose integrations, generate your install config, then invite teammates.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-3">
-          <Button asChild>
-            <Link to="/app/onboarding">Choose integrations</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/app/install">View install config</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/app/team">
-              <Users className="size-4" /> Invite team
-            </Link>
-          </Button>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {step === 2 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Step 2: Choose tools</CardTitle>
+            <CardDescription>Select what your AI client should be able to use.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5">
+            {!currentOrg ? (
+              <div className="rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground">
+                Create a workspace in Step 1 first.
+              </div>
+            ) : null}
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {integrationCatalog.map((integration) => {
+                const checked = selectedIntegrations.includes(integration.id)
+
+                return (
+                  <button
+                    key={integration.id}
+                    type="button"
+                    className="text-left"
+                    onClick={() => toggleIntegration(integration.id)}
+                  >
+                    <Card className={checked ? 'border-primary shadow-sm' : 'hover:border-foreground/30'}>
+                      <CardHeader>
+                        <div className="flex items-start justify-between gap-4">
+                          <div
+                            className={`flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br ${integration.accent} text-sm font-semibold text-white`}
+                          >
+                            {integration.shortName}
+                          </div>
+                          <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
+                        </div>
+                        <CardTitle>{integration.name}</CardTitle>
+                        <CardDescription>{integration.description}</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        {checked ? (
+                          <p className="inline-flex items-center gap-2 text-sm text-primary">
+                            <Check className="size-4" /> Selected
+                          </p>
+                        ) : null}
+                      </CardContent>
+                    </Card>
+                  </button>
+                )
+              })}
+            </div>
+            <Button
+              className="w-fit"
+              disabled={!currentOrg || selectedIntegrations.length === 0 || isSavingIntegrations}
+              onClick={handleSaveIntegrations}
+            >
+              {isSavingIntegrations ? 'Saving...' : 'Save and continue'}
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {step === 3 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Step 3: Generate install config</CardTitle>
+            <CardDescription>Copy this into your AI client, then fill private keys locally.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5">
+            {selectedItems.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {selectedItems.map((integration) => (
+                  <Badge key={integration.id} variant="secondary">{integration.name}</Badge>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground">
+                Choose at least one tool in Step 2 first.
+              </div>
+            )}
+
+            <div className="rounded-xl border bg-muted/40 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-medium">Workspace token</p>
+                  <p className="text-sm text-muted-foreground">
+                    The full token is shown once. Generate a new one if you lose it.
+                  </p>
+                  {mcpTokens && mcpTokens.length > 0 && !issuedToken ? (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Existing token prefix: {mcpTokens[0]?.tokenPrefix}
+                    </p>
+                  ) : null}
+                </div>
+                <Button
+                  disabled={!currentOrg || selectedIntegrations.length === 0 || isIssuingToken}
+                  onClick={handleIssueToken}
+                >
+                  {isIssuingToken ? 'Generating...' : issuedToken ? 'Regenerate token' : 'Generate token'}
+                </Button>
+              </div>
+              {issuedToken ? (
+                <div className="mt-4 flex flex-col gap-3 rounded-xl border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted-foreground">Token generated. Full value is hidden after this session.</p>
+                  <Button variant="outline" size="sm" onClick={() => setIsSecretModalOpen(true)}>
+                    Open one-time secret
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-medium">Install JSON</p>
+                <Button
+                  disabled={!issuedToken}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigator.clipboard.writeText(installConfig)}
+                >
+                  <Copy className="size-4" /> Copy
+                </Button>
+              </div>
+              <pre className="overflow-x-auto rounded-2xl bg-zinc-950 p-5 text-sm text-zinc-100">
+                <code>{displayInstallConfig}</code>
+              </pre>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </section>
+  )
+}
+
+function OneTimeSecretDialog({
+  installConfig,
+  isOpen,
+  isRevealed,
+  onOpenChange,
+  onRevealChange,
+  token,
+}: {
+  installConfig: string
+  isOpen: boolean
+  isRevealed: boolean
+  onOpenChange: (isOpen: boolean) => void
+  onRevealChange: (isRevealed: boolean) => void
+  token: string | null
+}) {
+  if (!token) return null
+
+  const maskedToken = '*'.repeat(Math.min(token.length, 48))
+
+  return (
+    <DialogPrimitive.Root open={isOpen} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70" />
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 gap-5 rounded-2xl border bg-background p-6 shadow-2xl">
+          <div className="grid gap-2">
+            <DialogPrimitive.Title className="text-2xl font-semibold tracking-tight">
+              One-time secret
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Description className="text-sm text-muted-foreground">
+              This token is shown once. Copy it now and store it locally. We only keep a hash.
+            </DialogPrimitive.Description>
+          </div>
+
+          <div className="grid gap-3 rounded-xl border bg-muted/40 p-4">
+            <p className="text-sm font-medium">Workspace token</p>
+            <div className="rounded-lg border bg-background p-3 font-mono text-xs break-all">
+              {isRevealed ? token : maskedToken}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => onRevealChange(!isRevealed)}>
+                {isRevealed ? 'Hide' : 'Reveal'}
+              </Button>
+              <Button onClick={() => navigator.clipboard.writeText(token)}>
+                <Copy className="size-4" /> Copy token
+              </Button>
+              <Button variant="outline" onClick={() => navigator.clipboard.writeText(installConfig)}>
+                Copy install JSON
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <DialogPrimitive.Close asChild>
+              <Button variant="outline">Close</Button>
+            </DialogPrimitive.Close>
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  )
+}
+
+function StepPill({ active, done, label, title }: { active: boolean; done: boolean; label: string; title: string }) {
+  return (
+    <div className={`rounded-2xl border p-4 ${active ? 'border-primary bg-primary/5' : 'bg-card'}`}>
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <p className="font-medium">{title}</p>
+        {done ? <Check className="size-4 text-primary" /> : null}
+      </div>
+    </div>
   )
 }

@@ -5,13 +5,36 @@ import { integrationId } from "./lib/validators";
 export default defineSchema({
   users: defineTable({
     tokenIdentifier: v.string(),
+    workosUserId: v.optional(v.string()),
     email: v.string(),
+    emailVerified: v.optional(v.boolean()),
+    firstName: v.optional(v.union(v.string(), v.null())),
+    lastName: v.optional(v.union(v.string(), v.null())),
     name: v.optional(v.string()),
-    imageUrl: v.optional(v.string()),
+    imageUrl: v.optional(v.union(v.string(), v.null())),
+    profilePictureUrl: v.optional(v.union(v.string(), v.null())),
+    externalId: v.optional(v.union(v.string(), v.null())),
+    workosLastSignInAt: v.optional(v.union(v.string(), v.null())),
+    workosOrganizationId: v.optional(v.union(v.string(), v.null())),
+    workosRole: v.optional(v.union(v.string(), v.null())),
+    workosRoles: v.optional(v.union(v.array(v.string()), v.null())),
+    workosPermissions: v.optional(v.array(v.string())),
+    workosFeatureFlags: v.optional(v.array(v.string())),
+    workosImpersonator: v.optional(v.union(v.object({ email: v.string(), reason: v.union(v.string(), v.null()) }), v.null())),
+    workosAuthenticationMethod: v.optional(v.union(v.string(), v.null())),
+    workosMetadata: v.optional(v.any()),
+    workosLocale: v.optional(v.union(v.string(), v.null())),
+    workosCreatedAt: v.optional(v.string()),
+    workosUpdatedAt: v.optional(v.string()),
+    workosApiSyncedAt: v.optional(v.number()),
+    workosApiRawUser: v.optional(v.any()),
+    workosRawUser: v.optional(v.any()),
+    workosRawAuthSession: v.optional(v.any()),
     lastSeenAt: v.number(),
   })
     .index("by_token_identifier", ["tokenIdentifier"])
-    .index("by_email", ["email"]),
+    .index("by_email", ["email"])
+    .index("by_workos_user_id", ["workosUserId"]),
 
   organizations: defineTable({
     workosOrgId: v.optional(v.string()),
