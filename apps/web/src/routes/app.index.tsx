@@ -4,7 +4,7 @@ import { integrationCatalog, stringifyInstallConfig, type IntegrationId } from '
 import { Check, Copy } from 'lucide-react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { Badge } from '#components/ui/badge'
 import { Button } from '#components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#components/ui/card'
@@ -25,15 +25,16 @@ function SetupPage() {
   const isSecretRevealed = useSetupWizard((state) => state.isSecretRevealed)
   const isSavingIntegrations = useSetupWizard((state) => state.isSavingIntegrations)
   const isIssuingToken = useSetupWizard((state) => state.isIssuingToken)
+  const hydratedOrgId = useSetupWizard((state) => state.hydratedOrgId)
   const setStep = useSetupWizard((state) => state.setStep)
   const setSelectedIntegrations = useSetupWizard((state) => state.setSelectedIntegrations)
+  const setHydratedOrgId = useSetupWizard((state) => state.setHydratedOrgId)
   const toggleIntegration = useSetupWizard((state) => state.toggleIntegration)
   const setIssuedToken = useSetupWizard((state) => state.setIssuedToken)
   const setIsSecretModalOpen = useSetupWizard((state) => state.setIsSecretModalOpen)
   const setIsSecretRevealed = useSetupWizard((state) => state.setIsSecretRevealed)
   const setIsSavingIntegrations = useSetupWizard((state) => state.setIsSavingIntegrations)
   const setIsIssuingToken = useSetupWizard((state) => state.setIsIssuingToken)
-  const hydratedOrgId = useRef<string | null>(null)
   const integrationSetups = useQuery(
     api.onboarding.getIntegrationSetups,
     currentOrg ? { orgId: currentOrg._id } : 'skip',
@@ -46,7 +47,7 @@ function SetupPage() {
   const hasIntegrationChanges =
     integrationSetups !== undefined && !sameIntegrations(selectedIntegrations, persistedIntegrations)
   const isIntegrationStateLoading = Boolean(currentOrg) && integrationSetups === undefined
-  const isSelectionHydrated = Boolean(currentOrg && hydratedOrgId.current === currentOrg._id)
+  const isSelectionHydrated = Boolean(currentOrg && hydratedOrgId === currentOrg._id)
   const selectedItems = integrationCatalog.filter((integration) =>
     selectedIntegrations.includes(integration.id),
   )
@@ -76,14 +77,14 @@ function SetupPage() {
 
   useEffect(() => {
     if (!currentOrg || integrationSetups === undefined) return
-    if (hydratedOrgId.current === currentOrg._id) return
+    if (hydratedOrgId === currentOrg._id) return
 
     const persisted = integrationSetups
       .filter((setup) => setup.selected)
       .map((setup) => setup.integration)
     if (persisted.length > 0) setSelectedIntegrations(persisted)
-    hydratedOrgId.current = currentOrg._id
-  }, [currentOrg, integrationSetups, setSelectedIntegrations])
+    setHydratedOrgId(currentOrg._id)
+  }, [currentOrg, hydratedOrgId, integrationSetups, setHydratedOrgId, setSelectedIntegrations])
 
   async function handleSaveIntegrations() {
     if (!currentOrg || selectedIntegrations.length === 0) return

@@ -6,6 +6,7 @@ type SetupStep = 1 | 2 | 3
 type SetupWizardState = {
   step: SetupStep
   selectedIntegrations: IntegrationId[]
+  hydratedOrgId: string | null
   issuedToken: string | null
   isSecretModalOpen: boolean
   isSecretRevealed: boolean
@@ -13,6 +14,7 @@ type SetupWizardState = {
   isIssuingToken: boolean
   setStep: (step: SetupStep) => void
   setSelectedIntegrations: (selectedIntegrations: IntegrationId[]) => void
+  setHydratedOrgId: (hydratedOrgId: string | null) => void
   toggleIntegration: (integration: IntegrationId) => void
   setIssuedToken: (issuedToken: string | null) => void
   setIsSecretModalOpen: (isSecretModalOpen: boolean) => void
@@ -24,6 +26,7 @@ type SetupWizardState = {
 export const useSetupWizard = create<SetupWizardState>((set) => ({
   step: 1,
   selectedIntegrations: ['postgres', 'sentry'],
+  hydratedOrgId: null,
   issuedToken: null,
   isSecretModalOpen: false,
   isSecretRevealed: false,
@@ -31,6 +34,7 @@ export const useSetupWizard = create<SetupWizardState>((set) => ({
   isIssuingToken: false,
   setStep: (step) => set({ step }),
   setSelectedIntegrations: (selectedIntegrations) => set({ selectedIntegrations }),
+  setHydratedOrgId: (hydratedOrgId) => set({ hydratedOrgId }),
   toggleIntegration: (integration) =>
     set((state) => ({
       selectedIntegrations: state.selectedIntegrations.includes(integration)

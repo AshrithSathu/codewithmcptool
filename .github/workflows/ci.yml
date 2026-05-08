@@ -41,5 +41,11 @@ jobs:
       - name: Unit Tests
         run: pnpm test
 
-      - name: Docker Build
+      - name: Web Lint
+        run: pnpm --filter @data-mcp/web lint
+
+      - name: MCP Docker Build
         run: docker build -t data-mcp-ci .
+
+      - name: Web Docker Build
+        run: docker build -f Dockerfile.web -t data-mcp-web-ci .
