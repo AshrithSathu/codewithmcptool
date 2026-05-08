@@ -1,6 +1,6 @@
 # Data MCP Server
 
-A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, MongoDB, Convex, PostHog, and Sentry.
+A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, MongoDB, Convex, PostHog, Sentry, Railway, and Google Cloud Logging.
 
 It exposes one authenticated MCP endpoint and a modular integration registry, so future data sources can be added by dropping in a new integration module and registering it.
 
@@ -13,6 +13,8 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 - Exposes Convex admin-read tools for functions, schemas, tables, logs, slow function summaries, and sandboxed read-only queries.
 - Exposes PostHog read-only API tools for HogQL, Query API objects, project metadata, schema, common resources, and project-scoped GET endpoints.
 - Exposes Sentry read-only API tools for organizations, projects, teams, issues, events, releases, tags, project DSNs, traces, replays, profiles, attachments, and docs.
+- Exposes Railway read-only API tools for token scope, workspaces, projects, services, environments, deployments, logs, variables, domains, TCP proxies, volumes, and regions.
+- Exposes Google Cloud Logging read-only API tools for log searches, log names, buckets, views, logs-based metrics, and monitored resource descriptors.
 - Keeps Convex mutations/actions disabled in v1.
 - Uses bearer-token auth at `/mcp` through `MCP_TOKEN`.
 - Supports request-scoped integration credentials through MCP client headers, so hosted users only see tools for integrations they configure.
@@ -90,6 +92,46 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `sentry_resource` | Resolve common Sentry resources by URL or type and ID. |
 | `sentry_docs_search` | Search Sentry documentation. |
 | `sentry_doc` | Fetch raw markdown for a Sentry documentation page. |
+| `railway_token_info` | Verify the Railway token and return account, workspace, or project-token scope information. |
+| `railway_whoami` | Get the authenticated Railway account for account/OAuth tokens. |
+| `railway_project_token_scope` | Get project and environment IDs for a Railway project token. |
+| `railway_workspace` | Get a Railway workspace and member list. |
+| `railway_regions` | List available Railway regions. |
+| `railway_projects` | List Railway projects visible to the token. |
+| `railway_project` | Get one Railway project with services and environments. |
+| `railway_project_members` | List members for a Railway project. |
+| `railway_services` | List services for a Railway project. |
+| `railway_service` | Get one Railway service. |
+| `railway_service_instance` | Get service settings for an environment. |
+| `railway_service_limits` | Get resource limits for a service instance. |
+| `railway_environments` | List project environments. |
+| `railway_environment` | Get one environment with service instances. |
+| `railway_deployments` | List deployments for a service in an environment. |
+| `railway_latest_deployment` | Get the latest successful deployment for a service in an environment. |
+| `railway_deployment` | Get one deployment by ID. |
+| `railway_build_logs` | Read build logs for a deployment. |
+| `railway_deployment_logs` | Read runtime logs for a deployment. |
+| `railway_environment_logs` | Read logs across all services in an environment. |
+| `railway_http_logs` | Read HTTP request logs for a deployment. |
+| `railway_variables` | List variable names with values redacted. |
+| `railway_variables_for_deployment` | List rendered deployment variables with values redacted. |
+| `railway_domains` | List Railway-provided and custom domains for a service. |
+| `railway_custom_domain` | Get custom domain DNS and certificate status. |
+| `railway_custom_domain_available` | Check whether a custom domain is available. |
+| `railway_tcp_proxies` | List TCP proxies for a service in an environment. |
+| `railway_volumes` | List project volumes. |
+| `railway_volume_instance` | Get one volume instance. |
+| `railway_volume_backups` | List volume instance backups. |
+| `railway_volume_backup_schedules` | List volume backup schedules. |
+| `gcp_logging_auth_info` | Show configured Google Cloud Logging project, location, auth mode, and API base without secrets. |
+| `gcp_logging_log_entries` | Search Cloud Logging entries with Logging query language through `entries:list`. |
+| `gcp_logging_log_names` | List log names for a project, folder, organization, billing account, or explicit resource list. |
+| `gcp_logging_buckets` | List log buckets for a location, including `locations/-` for all locations. |
+| `gcp_logging_bucket` | Get one log bucket by full resource name or project/location/bucket ID. |
+| `gcp_logging_views` | List log views in a bucket. |
+| `gcp_logging_view` | Get one log view by full resource name or project/location/bucket/view ID. |
+| `gcp_logging_log_metrics` | List logs-based metrics for a project. |
+| `gcp_logging_monitored_resource_descriptors` | List monitored resource descriptors for discovering `resource.type` filter values. |
 
 ## Quick Start
 
@@ -119,6 +161,13 @@ POSTHOG_PROJECT_ID=12345
 POSTHOG_PERSONAL_API_KEY=phx_...
 SENTRY_ACCESS_TOKEN=sntrys_...
 SENTRY_ORGANIZATION_SLUG=your-sentry-org
+RAILWAY_TOKEN=railway_...
+RAILWAY_PROJECT_ID=project-id
+RAILWAY_ENVIRONMENT_ID=environment-id
+RAILWAY_SERVICE_ID=service-id
+GCP_LOGGING_PROJECT_ID=my-gcp-project
+GCP_LOGGING_ACCESS_TOKEN=ya29...
+GCP_LOGGING_LOCATION=global
 ```
 
 Start locally:
@@ -149,7 +198,7 @@ GitHub Actions CI runs on every push and pull request. It installs dependencies,
 
 ## Deploy On Railway
 
-Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, MongoDB, Convex, PostHog, and Sentry.
+Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, MongoDB, Convex, PostHog, Sentry, Railway, and Google Cloud Logging.
 
 The repository includes `railway.json` for Dockerfile-based deploys and `/health` health checks.
 
@@ -252,13 +301,34 @@ Example Postgres, Redis, and PostHog config:
 }
 ```
 
+Example Google Cloud Logging config with a short-lived OAuth token:
+
+```json
+{
+  "mcpServers": {
+    "data-mcp": {
+      "url": "https://your-domain.example/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_TOKEN}",
+        "X-MCP-Integrations": "gcp-logging",
+        "X-GCP-Project-Id": "my-gcp-project",
+        "X-GCP-Access-Token": "ya29...",
+        "X-GCP-Logging-Location": "global"
+      }
+    }
+  }
+}
+```
+
+For local-only service account auth, replace `X-GCP-Access-Token` with `X-GCP-Logging-Service-Account-Key-Base64` containing base64-encoded service account JSON. Do not store that key in the hosted SaaS database.
+
 `X-MCP-Integrations` is optional. If omitted, the server enables every integration that has enough config from request headers or env vars. If present, it restricts the visible tool list to the named integrations. MCP clients should send these headers on every request. Secrets should go in headers, not URL query parameters.
 
 Supported request headers:
 
 | Header | Description |
 | --- | --- |
-| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `mongodb`, `convex`, `posthog`, `sentry`. |
+| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `mongodb`, `convex`, `posthog`, `sentry`, `railway`, `gcp-logging`. |
 | `X-Query-Timeout-Ms` | Optional per-request SQL timeout override, capped at `60000`. |
 | `X-Postgres-Url` | Direct Postgres URL. Alternative to individual Postgres fields. |
 | `X-Postgres-Host` | Postgres host. |
@@ -306,6 +376,26 @@ Supported request headers:
 | `X-Sentry-Region-Url` | Optional Sentry SaaS regional URL for organization-scoped reads, such as `https://us.sentry.io`. |
 | `X-Sentry-Max-Results` | Sentry result cap, capped at `100`. |
 | `X-Sentry-Timeout-Ms` | Sentry request timeout, capped at `60000`. |
+| `X-Railway-Token` | Railway account, workspace, or OAuth token. Sent to Railway as `Authorization: Bearer`. |
+| `X-Railway-Project-Token` | Railway project token. Sent to Railway as `Project-Access-Token`. Use this instead of `X-Railway-Token` for project tokens. |
+| `X-Railway-Token-Type` | Optional value `project` when passing a project token through `X-Railway-Token`. Prefer `X-Railway-Project-Token`. |
+| `X-Railway-Api-Base` | Optional Railway GraphQL endpoint. Defaults to `https://backboard.railway.com/graphql/v2`. |
+| `X-Railway-Workspace-Id` | Default Railway workspace ID for workspace-scoped token reads. |
+| `X-Railway-Project-Id` | Default Railway project ID for project-scoped tools. |
+| `X-Railway-Environment-Id` | Default Railway environment ID for environment-scoped tools. |
+| `X-Railway-Service-Id` | Default Railway service ID for service-scoped tools. |
+| `X-Railway-Max-Results` | Railway result cap, capped at `100`. |
+| `X-Railway-Log-Limit` | Railway log line cap, capped at `1000`. |
+| `X-Railway-Timeout-Ms` | Railway request timeout, capped at `60000`. |
+| `X-GCP-Project-Id` | Default Google Cloud project ID for Logging reads. Aliases: `X-GCP-Logging-Project-Id`, `X-Google-Cloud-Project`. |
+| `X-GCP-Access-Token` | Short-lived OAuth access token with Cloud Logging read scope. Aliases: `X-GCP-Logging-Access-Token`, `X-Google-Cloud-Access-Token`. |
+| `X-GCP-Logging-Service-Account-Key-Base64` | Optional alternative to access tokens: base64-encoded service account JSON kept in local MCP client config. |
+| `X-GCP-Logging-Service-Account-Key` | Optional raw service account JSON alternative. Prefer the base64 header for client config formatting. |
+| `X-GCP-Logging-Location` | Default Cloud Logging bucket location. Defaults to `global`; use `-` only for listing buckets across all locations. |
+| `X-GCP-Logging-Api-Base` | Optional Cloud Logging API base. Defaults to `https://logging.googleapis.com`. |
+| `X-GCP-Logging-Scopes` | Optional OAuth scopes when minting a token from a service account key. Defaults to `https://www.googleapis.com/auth/logging.read`. |
+| `X-GCP-Logging-Max-Results` | Google Cloud Logging result cap, capped at `1000`. |
+| `X-GCP-Logging-Timeout-Ms` | Google Cloud Logging request timeout, capped at `60000`. |
 
 ## Environment Variables
 
@@ -438,6 +528,46 @@ Sentry uses the REST API directly. This server does not proxy `https://mcp.sentr
 | `SENTRY_MAX_RESULTS` | Default result cap. Defaults to `25`, capped at `100`. |
 | `SENTRY_TIMEOUT_MS` | Request timeout. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
 
+### Railway
+
+Railway uses the GraphQL Public API directly instead of proxying the official local Railway MCP package. The official package shells out to the Railway CLI and includes write-capable workflows; this integration is hosted, request-scoped, and read-only.
+
+| Variable | Description |
+| --- | --- |
+| `RAILWAY_API_BASE` | Railway GraphQL endpoint. Defaults to `https://backboard.railway.com/graphql/v2`. |
+| `RAILWAY_TOKEN` | Railway account, workspace, or OAuth token. Sent as `Authorization: Bearer`. |
+| `RAILWAY_API_TOKEN` | Optional alias for `RAILWAY_TOKEN`. |
+| `RAILWAY_PROJECT_TOKEN` | Railway project token. Sent as `Project-Access-Token`, as required by Railway. |
+| `RAILWAY_WORKSPACE_ID` | Optional default workspace ID for workspace token reads. |
+| `RAILWAY_PROJECT_ID` | Optional default project ID for project-scoped tools. Project tokens can auto-resolve this via `projectToken`. |
+| `RAILWAY_ENVIRONMENT_ID` | Optional default environment ID. Project tokens can auto-resolve this via `projectToken`. |
+| `RAILWAY_SERVICE_ID` | Optional default service ID for service-scoped tools. |
+| `RAILWAY_MAX_RESULTS` | Default result cap. Defaults to `25`, capped at `100`. |
+| `RAILWAY_LOG_LIMIT` | Default log line cap. Defaults to `100`, capped at `1000`. |
+| `RAILWAY_TIMEOUT_MS` | Request timeout. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
+
+### Google Cloud Logging
+
+Google Cloud Logging uses the Cloud Logging REST API directly instead of proxying Google's remote MCP endpoint. This keeps credentials request-scoped and keeps the hosted integration read-only.
+
+| Variable | Description |
+| --- | --- |
+| `GCP_LOGGING_API_BASE` | Cloud Logging API base. Defaults to `https://logging.googleapis.com`. |
+| `GCP_LOGGING_PROJECT_ID` | Default Google Cloud project ID for Logging reads. |
+| `GOOGLE_CLOUD_PROJECT` | Optional alias for project ID. `GCP_PROJECT` and `GCLOUD_PROJECT` are also supported. |
+| `GCP_LOGGING_LOCATION` | Default bucket/view location. Defaults to `global`; use `-` only for bucket listing across all locations. |
+| `GCP_LOGGING_ACCESS_TOKEN` | Short-lived OAuth access token with Cloud Logging read scope. |
+| `GOOGLE_CLOUD_ACCESS_TOKEN` | Optional alias for `GCP_LOGGING_ACCESS_TOKEN`. |
+| `GCP_LOGGING_SERVICE_ACCOUNT_KEY` | Optional raw service account JSON. Prefer request headers or base64 for hosted usage. |
+| `GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY` | Optional alias for `GCP_LOGGING_SERVICE_ACCOUNT_KEY`. |
+| `GCP_LOGGING_SERVICE_ACCOUNT_KEY_BASE64` | Optional base64-encoded service account JSON. |
+| `GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY_BASE64` | Optional alias for `GCP_LOGGING_SERVICE_ACCOUNT_KEY_BASE64`. |
+| `GCP_LOGGING_SCOPES` | OAuth scopes used when minting a token from a service account key. Defaults to `https://www.googleapis.com/auth/logging.read`. |
+| `GCP_LOGGING_MAX_RESULTS` | Default result cap. Defaults to `50`, capped at `1000`. |
+| `GCP_LOGGING_TIMEOUT_MS` | Request timeout. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
+
+Grant the identity least-privilege IAM such as `roles/logging.viewer`. Add `roles/logging.privateLogViewer` only when private logs or Data Access audit logs are required.
+
 ## Sentry Safety Model
 
 The Sentry integration is read-only. Sentry account-data tools use GET-only REST API calls. `sentry_docs_search` uses Sentry's official read-only documentation search endpoint, which is a POST because that endpoint accepts a JSON search body.
@@ -451,6 +581,28 @@ The Sentry integration is read-only. Sentry account-data tools use GET-only REST
 - Attachment downloads are capped by the tool `maxBytes` argument, up to `5000000` bytes.
 - Sentry SaaS region URLs can be discovered with `sentry_organizations` and passed as `regionUrl` or `X-Sentry-Region-Url`.
 - Tool outputs pass through common secret redaction.
+
+## Railway Safety Model
+
+The Railway integration is read-only and uses documented GraphQL Public API queries. It does not run the Railway CLI and does not expose the official Railway MCP package's write-capable workflows.
+
+- Exposed tools cover read-side operations: token scope, workspace, projects, project members, services, service instances, resource limits, environments, deployments, build/runtime/environment/HTTP logs, variables, domains, TCP proxies, volumes, backups, backup schedules, and regions.
+- Mutations from the official API docs, such as project/service/environment creation, variable upserts, deployments, redeploys, restarts, rollbacks, domain creation, and volume/backup writes, are not exposed.
+- Account, workspace, and OAuth tokens are sent to Railway as `Authorization: Bearer`.
+- Project tokens are sent as `Project-Access-Token`, matching Railway's documented requirement.
+- `railway_variables` and `railway_variables_for_deployment` redact all variable values before returning them.
+- Log outputs pass through common secret redaction for token, credential, password, API key, authorization, cookie, JWT, and credential URL patterns.
+
+## Google Cloud Logging Safety Model
+
+The Google Cloud Logging integration is read-only and uses Cloud Logging REST API reads directly. It does not proxy Google's remote MCP endpoint, which includes a broader hosted authentication flow outside this server's request-scoped credential model.
+
+- Exposed tools cover read-side operations: auth info, log entry searches, log names, buckets, views, logs-based metrics, and monitored resource descriptors.
+- Write operations such as sink changes, bucket/view/metric mutations, exclusion updates, IAM changes, and log deletion are not exposed.
+- Credentials can be passed as a short-lived OAuth token or as a local service account key used only to mint an OAuth token with the configured read scopes.
+- Results are capped with `GCP_LOGGING_MAX_RESULTS` or request header overrides, up to `1000`.
+- Use `roles/logging.viewer` for normal log reads, and add `roles/logging.privateLogViewer` only when private logs are required.
+- Tool outputs pass through common secret redaction for Google OAuth tokens, API keys, private keys, bearer tokens, JWTs, and credential URL patterns.
 
 Get the Convex key from the Convex Dashboard:
 
@@ -577,6 +729,8 @@ export interface Integration {
 - Treat `CONVEX_ADMIN_KEY` and `CONVEX_DEPLOY_KEY` as high-privilege secrets.
 - Treat `POSTHOG_PERSONAL_API_KEY` as a high-privilege secret and scope it to the minimum read permissions needed.
 - Treat `SENTRY_ACCESS_TOKEN` as a high-privilege secret and scope it to the minimum read permissions needed.
+- Treat Railway tokens as high-privilege secrets and prefer workspace or project tokens over broad account tokens when possible.
+- Treat Google Cloud access tokens and service account keys as high-privilege secrets, and scope service accounts to the minimum Logging read roles needed.
 - For hosted SaaS, prefer request headers for user-owned integration credentials. If credentials are ever persisted, store them in an encrypted per-workspace vault, not process env vars.
 - Do not log secrets, query results, Convex tokens, or raw tool output by default.
 - Add per-workspace rate limits before public SaaS launch.

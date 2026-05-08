@@ -34,4 +34,25 @@ describe("redactSecrets", () => {
       conversion_rate: 0.62,
     });
   });
+
+  test("redacts Railway tokens and credential URLs inside strings", () => {
+    expect(redactSecrets("token=railway_abcdefghijklmnopqrstuvwxyz1234567890")).toBe(
+      "token=railway_[REDACTED]",
+    );
+    expect(redactSecrets("postgres://user:supersecret@example.com/db")).toBe(
+      "postgres://user:[REDACTED]@example.com/db",
+    );
+  });
+
+  test("redacts Google Cloud tokens and private keys inside strings", () => {
+    expect(redactSecrets("access_token=ya29.a0AfH6SM_example-token")).toBe(
+      "access_token=ya29.[REDACTED]",
+    );
+    expect(redactSecrets("apiKey=AIzaSyA1234567890abcdefghijklmnop")).toBe(
+      "apiKey=AIza[REDACTED]",
+    );
+    expect(redactSecrets("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----")).toBe(
+      "[REDACTED_PRIVATE_KEY]",
+    );
+  });
 });

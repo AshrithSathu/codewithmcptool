@@ -6,6 +6,8 @@ import { posthogIntegration } from "./posthog/index.js";
 import { redisIntegration } from "./redis/index.js";
 import { mongodbIntegration } from "./mongodb/index.js";
 import { sentryIntegration } from "./sentry/index.js";
+import { railwayIntegration } from "./railway/index.js";
+import { gcpLoggingIntegration } from "./gcp-logging/index.js";
 
 export const integrations: Integration[] = [
   postgresIntegration,
@@ -15,6 +17,8 @@ export const integrations: Integration[] = [
   redisIntegration,
   mongodbIntegration,
   sentryIntegration,
+  railwayIntegration,
+  gcpLoggingIntegration,
 ];
 
 export async function closeIntegrations() {

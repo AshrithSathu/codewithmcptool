@@ -4,7 +4,7 @@ import type { TenantConfig } from "../src/tenants/tenant-config.js";
 
 const tenantConfig: TenantConfig = {
   workspaceId: "test",
-  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "sentry"],
+  enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "sentry", "railway", "gcp-logging"],
   limits: {
     queryMaxLimit: 100,
     queryTimeoutMs: 1_000,
@@ -87,5 +87,43 @@ describe("resolveRequestIntegrationNames", () => {
         tenantConfig,
       ),
     ).toEqual(["sentry"]);
+  });
+
+  test("enables railway from request headers", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "railway",
+          "x-railway-token": "railway_test_token",
+          "x-railway-project-id": "project_123",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["railway"]);
+  });
+
+  test("enables railway from project token header", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "railway",
+          "x-railway-project-token": "project_token",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["railway"]);
+  });
+
+  test("enables gcp logging from request headers", () => {
+    expect(
+      resolveRequestIntegrationNames(
+        {
+          "x-mcp-integrations": "gcp-logging",
+          "x-gcp-project-id": "my-project",
+          "x-gcp-access-token": "ya29.real_token",
+        },
+        tenantConfig,
+      ),
+    ).toEqual(["gcp-logging"]);
   });
 });

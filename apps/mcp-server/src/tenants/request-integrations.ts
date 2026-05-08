@@ -3,12 +3,14 @@ import { isMysqlConfigured, loadMysqlConfigFromHeaders } from "../integrations/m
 import { isMongodbConfigured, loadMongodbConfigFromHeaders } from "../integrations/mongodb/config.js";
 import { isPostgresConfigured, loadPostgresConfigFromHeaders } from "../integrations/postgres/config.js";
 import { isPosthogConfigured, loadPosthogConfigFromHeaders } from "../integrations/posthog/config.js";
+import { isRailwayConfigured, loadRailwayConfigFromHeaders } from "../integrations/railway/config.js";
 import { isRedisConfigured, loadRedisConfigFromHeaders } from "../integrations/redis/config.js";
 import { isSentryConfigured, loadSentryConfigFromHeaders } from "../integrations/sentry/config.js";
+import { isGcpLoggingConfigured, loadGcpLoggingConfigFromHeaders } from "../integrations/gcp-logging/config.js";
 import { getHeader, type HeaderRecord } from "../server/request-context.js";
 import type { IntegrationName, TenantConfig } from "./tenant-config.js";
 
-const integrationNames: IntegrationName[] = ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "sentry"];
+const integrationNames: IntegrationName[] = ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "sentry", "railway", "gcp-logging"];
 
 export function resolveRequestIntegrationNames(
   headers: HeaderRecord | undefined,
@@ -48,6 +50,10 @@ function getConfiguredIntegrationNames(headers: HeaderRecord | undefined): Integ
         return isMongodbConfigured(loadMongodbConfigFromHeaders(headers));
       case "sentry":
         return isSentryConfigured(loadSentryConfigFromHeaders(headers));
+      case "railway":
+        return isRailwayConfigured(loadRailwayConfigFromHeaders(headers));
+      case "gcp-logging":
+        return isGcpLoggingConfigured(loadGcpLoggingConfigFromHeaders(headers));
     }
   });
 }

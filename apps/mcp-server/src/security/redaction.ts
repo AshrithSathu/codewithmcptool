@@ -7,7 +7,12 @@ const SECRET_VALUE_PATTERNS: Array<[RegExp, string]> = [
   [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]"],
   [/\bConvex\s+[A-Za-z0-9:._|~+/=-]+/gi, "Convex [REDACTED]"],
   [/\bsk-[A-Za-z0-9_-]{16,}\b/g, "sk-[REDACTED]"],
+  [/\brailway_[A-Za-z0-9_-]{16,}\b/gi, "railway_[REDACTED]"],
+  [/\bya29\.[A-Za-z0-9._-]+\b/g, "ya29.[REDACTED]"],
+  [/\bAIza[0-9A-Za-z_-]{20,}\b/g, "AIza[REDACTED]"],
+  [/-----BEGIN (?:RSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA )?PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]"],
   [/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_JWT]"],
+  [/\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@]+(@[^\s]+)\b/gi, "$1[REDACTED]$2"],
 ];
 
 export function redactSecrets(value: unknown): unknown {

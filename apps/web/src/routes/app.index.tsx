@@ -696,6 +696,8 @@ const providerLogoTitles = {
   redis: 'Redis',
   mongodb: 'MongoDB',
   sentry: 'Sentry',
+  railway: 'Railway',
+  'gcp-logging': 'Google Cloud Logging',
 } satisfies Record<IntegrationId, string>
 
 function ProviderLogoSvg({ className, integration }: { className: string; integration: IntegrationId }) {
@@ -757,6 +759,23 @@ function ProviderLogoSvg({ className, integration }: { className: string; integr
       return (
         <svg className={className} xmlns="http://www.w3.org/2000/svg" width="256" height="227" preserveAspectRatio="xMidYMid" viewBox="0 0 256 227" role="img" aria-label="Sentry logo">
           <path fill="#362D59" d="M148.368 12.403a23.935 23.935 0 0 0-41.003 0L73.64 70.165c52.426 26.174 87.05 78.177 90.975 136.642h-23.679c-3.918-50.113-34.061-94.41-79.238-116.448l-31.213 53.97a81.595 81.595 0 0 1 47.307 62.375h-54.38a3.895 3.895 0 0 1-3.178-5.69l15.069-25.626a55.046 55.046 0 0 0-17.221-9.738L3.167 191.277a23.269 23.269 0 0 0 8.662 31.982 23.884 23.884 0 0 0 11.583 3.075h74.471a99.432 99.432 0 0 0-41.003-88.72l11.84-20.5c35.679 24.504 55.754 66.038 52.79 109.22h63.094c2.99-65.43-29.047-127.512-84.107-162.986l23.935-41.002a3.947 3.947 0 0 1 5.382-1.384c2.716 1.486 103.993 178.208 105.89 180.258a3.895 3.895 0 0 1-3.486 5.792h-24.396c.307 6.526.307 13.035 0 19.528h24.499A23.528 23.528 0 0 0 256 202.91a23.015 23.015 0 0 0-3.178-11.685L148.368 12.403Z" />
+        </svg>
+      )
+    case 'railway':
+      return (
+        <svg className={className} fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Railway logo">
+          <path d="M4.8 438.2A520.7 520.7 0 000 489.7h777.8c-2.7-5.3-6.4-10-10-14.7-133-171.8-204.5-157-306.9-161.3-34-1.4-57.2-2-193-2-72.7 0-151.7.2-228.6.4A621 621 0 0015 386.3h398.6v51.9H4.8zm779.1 103.5H.4c.8 13.8 2.1 27.5 4 41h723.4c32.2 0 50.3-18.3 56.1-41zM45 724.3s120 294.5 466.5 299.7c207 0 385-123 465.9-299.7H45z" fill="#000" />
+          <path d="M511.5 0A512.2 512.2 0 0065.3 260.6l202.7-.2c158.4 0 164.2.6 195.2 2l19.1.6c66.7 2.3 148.7 9.4 213.2 58.2 35 26.5 85.6 85 115.7 126.5 27.9 38.5 35.9 82.8 17 125.2-17.5 39-55 62.2-100.4 62.2H16.7s4.2 18 10.6 37.8h970.6a510.4 510.4 0 0026.1-160.7A512.4 512.4 0 00511.5 0z" fill="#000" />
+        </svg>
+      )
+    case 'gcp-logging':
+      return (
+        <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Google Cloud Logging logo">
+          <path fill="#4285F4" d="M30.7 18.6h1.2c4.3 0 7.8 3.5 7.8 7.8s-3.5 7.8-7.8 7.8H17.4v-5.1h14.5a2.7 2.7 0 1 0 0-5.4h-4.8l3.6-5.1Z" />
+          <path fill="#34A853" d="M17.4 34.2h-1.6a9.6 9.6 0 0 1-2.2-19 11.4 11.4 0 0 1 19.9-4.4l-3.8 3.8a6.3 6.3 0 0 0-11.4 3.7v2.5h-2.5a4.5 4.5 0 0 0 0 8.9h1.6v4.5Z" />
+          <path fill="#FBBC05" d="M13.6 15.2a9.6 9.6 0 0 1 4.7-5.9l2.6 4.5a6.2 6.2 0 0 0-2.6 4.5l-4.7-3.1Z" />
+          <path fill="#EA4335" d="M33.5 10.8a11.4 11.4 0 0 1 3.1 7.8h-5.1a6.3 6.3 0 0 0-1.8-4l3.8-3.8Z" />
+          <path fill="#1A73E8" d="M20 22h13v3H20v-3Zm0 6h10v3H20v-3Z" />
         </svg>
       )
     case 'convex':

@@ -16,6 +16,8 @@ export function buildMcpInstallConfig(input: InstallConfigInput) {
     if (!input.selectedIntegrations.includes(integration.id)) continue;
 
     for (const header of integration.headers) {
+      if (!header.required && header.secret && !header.includeInInstallConfig) continue;
+
       headers[header.name] = header.placeholder;
     }
   }

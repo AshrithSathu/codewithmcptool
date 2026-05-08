@@ -8,6 +8,8 @@ export const integrationId = v.union(
   v.literal("redis"),
   v.literal("mongodb"),
   v.literal("sentry"),
+  v.literal("railway"),
+  v.literal("gcp-logging"),
 );
 
 export const allIntegrationIds = [
@@ -18,6 +20,8 @@ export const allIntegrationIds = [
   "redis",
   "mongodb",
   "sentry",
+  "railway",
+  "gcp-logging",
 ] as const;
 
 export const userDoc = v.object({

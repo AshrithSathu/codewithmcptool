@@ -5,13 +5,16 @@ export type IntegrationId =
   | "posthog"
   | "redis"
   | "mongodb"
-  | "sentry";
+  | "sentry"
+  | "railway"
+  | "gcp-logging";
 
 export type IntegrationHeader = {
   name: string;
   placeholder: string;
   required?: boolean;
   secret?: boolean;
+  includeInInstallConfig?: boolean;
   description: string;
 };
 
@@ -209,6 +212,90 @@ export const integrationCatalog = [
       "Copy the token and organization slug into your local MCP client config.",
     ],
     scopes: ["org:read", "project:read", "team:read", "event:read"],
+  },
+  {
+    id: "railway",
+    name: "Railway",
+    shortName: "RW",
+    description: "Inspect Railway projects, services, deployments, logs, variables, domains, and volumes.",
+    accent: "from-zinc-700 to-zinc-950",
+    headers: [
+      {
+        name: "X-Railway-Token",
+        placeholder: "railway_...",
+        required: true,
+        secret: true,
+        description: "A Railway account, workspace, or OAuth token with read access.",
+      },
+      {
+        name: "X-Railway-Project-Token",
+        placeholder: "project-token",
+        secret: true,
+        includeInInstallConfig: true,
+        description: "Use this instead for Railway project tokens.",
+      },
+      {
+        name: "X-Railway-Project-Id",
+        placeholder: "project-id",
+        description: "Default Railway project ID for project-scoped tools.",
+      },
+      {
+        name: "X-Railway-Environment-Id",
+        placeholder: "environment-id",
+        description: "Default Railway environment ID for deployment, log, and variable tools.",
+      },
+      {
+        name: "X-Railway-Service-Id",
+        placeholder: "service-id",
+        description: "Optional default Railway service ID for service-scoped reads.",
+      },
+    ],
+    setupSteps: [
+      "Create a Railway token with the smallest scope that fits your use case.",
+      "Use X-Railway-Project-Token for project tokens; use X-Railway-Token for account, workspace, or OAuth tokens.",
+      "Copy any default project, environment, or service IDs into your local MCP client config.",
+    ],
+    scopes: ["Read projects", "Read deployments", "Read logs", "Read variables"],
+  },
+  {
+    id: "gcp-logging",
+    name: "Google Cloud Logging",
+    shortName: "GCL",
+    description: "Search GCP logs and inspect Cloud Logging buckets, views, log names, metrics, and resource descriptors.",
+    accent: "from-blue-500 to-cyan-500",
+    headers: [
+      {
+        name: "X-GCP-Project-Id",
+        placeholder: "my-gcp-project",
+        required: true,
+        description: "Default Google Cloud project ID for Logging reads.",
+      },
+      {
+        name: "X-GCP-Access-Token",
+        placeholder: "ya29...",
+        required: true,
+        secret: true,
+        description: "Short-lived OAuth access token with Cloud Logging read scope.",
+      },
+      {
+        name: "X-GCP-Logging-Location",
+        placeholder: "global",
+        description: "Bucket location for bucket/view tools. Use '-' only when listing buckets across all locations.",
+      },
+      {
+        name: "X-GCP-Logging-Service-Account-Key-Base64",
+        placeholder: "base64-service-account-json",
+        secret: true,
+        includeInInstallConfig: true,
+        description: "Optional alternative to X-GCP-Access-Token: base64-encoded service account JSON kept in your local MCP config.",
+      },
+    ],
+    setupSteps: [
+      "Enable the Cloud Logging API for the project.",
+      "Grant the principal Logs Viewer (roles/logging.viewer), or Private Logs Viewer only when private/audit logs are required.",
+      "Pass either a short-lived OAuth token as X-GCP-Access-Token or a local service-account key header from your MCP client config.",
+    ],
+    scopes: ["logging.read OAuth scope", "roles/logging.viewer"],
   },
 ] satisfies IntegrationCatalogItem[];
 
