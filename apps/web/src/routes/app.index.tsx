@@ -635,9 +635,9 @@ function InstallConfigOutput({
         <div className="grid gap-2">
           <p className="font-medium">AI client</p>
           <Tabs value={selectedClient} onValueChange={(value) => onSelectClient(value as McpInstallClientId)}>
-            <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4">
+            <TabsList className="grid w-full grid-cols-2 gap-1 p-1 group-data-horizontal/tabs:h-auto md:grid-cols-4">
               {mcpInstallClients.map((client) => (
-                <TabsTrigger key={client.id} value={client.id} className="h-auto py-2">
+                <TabsTrigger key={client.id} value={client.id} className="h-auto min-h-10 px-3 py-2 data-active:shadow-none">
                   {client.name}
                 </TabsTrigger>
               ))}
@@ -648,9 +648,9 @@ function InstallConfigOutput({
         <div className="grid gap-2">
           <p className="font-medium">Install scope</p>
           <Tabs value={selectedScope} onValueChange={(value) => onSelectScope(value as McpInstallScopeId)}>
-            <TabsList className="grid h-auto w-full grid-cols-2 sm:w-fit sm:min-w-80">
+            <TabsList className="grid w-full grid-cols-2 gap-1 p-1 group-data-horizontal/tabs:h-auto sm:w-fit sm:min-w-80">
               {mcpInstallScopes.map((scope) => (
-                <TabsTrigger key={scope.id} value={scope.id} className="h-auto py-2">
+                <TabsTrigger key={scope.id} value={scope.id} className="h-auto min-h-10 px-3 py-2 data-active:shadow-none">
                   {scope.name}
                 </TabsTrigger>
               ))}
