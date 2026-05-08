@@ -7,7 +7,6 @@ export const integrationId = v.union(
   v.literal("posthog"),
   v.literal("redis"),
   v.literal("mongodb"),
-  v.literal("datafast"),
   v.literal("sentry"),
 );
 
@@ -18,7 +17,6 @@ export const allIntegrationIds = [
   "posthog",
   "redis",
   "mongodb",
-  "datafast",
   "sentry",
 ] as const;
 

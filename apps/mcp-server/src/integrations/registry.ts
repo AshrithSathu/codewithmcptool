@@ -5,7 +5,6 @@ import { convexIntegration } from "./convex/index.js";
 import { posthogIntegration } from "./posthog/index.js";
 import { redisIntegration } from "./redis/index.js";
 import { mongodbIntegration } from "./mongodb/index.js";
-import { datafastIntegration } from "./datafast/index.js";
 import { sentryIntegration } from "./sentry/index.js";
 
 export const integrations: Integration[] = [
@@ -15,7 +14,6 @@ export const integrations: Integration[] = [
   posthogIntegration,
   redisIntegration,
   mongodbIntegration,
-  datafastIntegration,
   sentryIntegration,
 ];
 

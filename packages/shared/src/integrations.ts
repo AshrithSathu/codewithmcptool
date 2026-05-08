@@ -5,7 +5,6 @@ export type IntegrationId =
   | "posthog"
   | "redis"
   | "mongodb"
-  | "datafast"
   | "sentry";
 
 export type IntegrationHeader = {
@@ -177,34 +176,6 @@ export const integrationCatalog = [
       "Grant the minimum read permissions needed, then add the headers locally.",
     ],
     scopes: ["Query Read", "Project Read"],
-  },
-  {
-    id: "datafast",
-    name: "DataFast",
-    shortName: "DF",
-    description: "Read DataFast analytics, revenue, funnels, and website metrics.",
-    accent: "from-cyan-400 to-teal-500",
-    headers: [
-      {
-        name: "X-DataFast-Token",
-        placeholder: "dft_...",
-        required: true,
-        secret: true,
-        description: "A DataFast token with analytics read access.",
-      },
-      {
-        name: "X-DataFast-Website-Id",
-        placeholder: "your_website_id",
-        required: true,
-        description: "The website ID to query.",
-      },
-    ],
-    setupSteps: [
-      "Create a DataFast token with analytics:read and websites:read where possible.",
-      "Copy the website ID from your DataFast dashboard.",
-      "Add both values to your local MCP client config.",
-    ],
-    scopes: ["analytics:read", "websites:read"],
   },
   {
     id: "sentry",

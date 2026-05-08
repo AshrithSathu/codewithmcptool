@@ -1,6 +1,6 @@
 # Data MCP Server
 
-A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, MongoDB, Convex, PostHog, DataFast, and Sentry.
+A standalone, SaaS-ready MCP server for secure read access across Postgres, MySQL, Redis, MongoDB, Convex, PostHog, and Sentry.
 
 It exposes one authenticated MCP endpoint and a modular integration registry, so future data sources can be added by dropping in a new integration module and registering it.
 
@@ -12,7 +12,6 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 - Exposes MongoDB read-only database tools with query and aggregation policy checks.
 - Exposes Convex admin-read tools for functions, schemas, tables, logs, slow function summaries, and sandboxed read-only queries.
 - Exposes PostHog read-only API tools for HogQL, Query API objects, project metadata, schema, common resources, and project-scoped GET endpoints.
-- Exposes DataFast read-only analytics, visitor, website, goal, alert, and funnel tools.
 - Exposes Sentry read-only API tools for organizations, projects, teams, issues, events, releases, tags, project DSNs, traces, replays, profiles, attachments, and docs.
 - Keeps Convex mutations/actions disabled in v1.
 - Uses bearer-token auth at `/mcp` through `MCP_TOKEN`.
@@ -59,27 +58,6 @@ It exposes one authenticated MCP endpoint and a modular integration registry, so
 | `posthog_schema` | Read event and property definitions for the configured project. |
 | `posthog_resource_get` | List or retrieve common project resources such as dashboards, insights, feature flags, cohorts, persons, experiments, surveys, or session recordings. |
 | `posthog_api_get` | GET a project-scoped private PostHog API endpoint. |
-| `datafast_account` | Get authenticated DataFast account metadata. |
-| `datafast_websites` | List DataFast websites visible to the token. |
-| `datafast_website` | Get one DataFast website's settings. |
-| `datafast_analytics_overview` | Get aggregate traffic and engagement metrics. Use `datafast_revenue` for revenue totals. |
-| `datafast_analytics_timeseries` | Get analytics metrics over time. |
-| `datafast_revenue` | Get payment-backed DataFast revenue totals and revenue breakdowns. Preferred for sales/payment/revenue questions. |
-| `datafast_revenue_summary` | Get dashboard-style revenue totals and revenue breakdowns from time series data. |
-| `datafast_analytics_breakdown` | Get ranked breakdowns for pages, referrers, countries, campaigns, goals, and more. |
-| `datafast_realtime` | Get realtime visitor count. |
-| `datafast_realtime_map` | Get active visitors, recent events, and recent payments for the realtime map. |
-| `datafast_visitors` | Search visitors by behavior, source, device, location, campaign, or customer status. |
-| `datafast_visitor` | Get one visitor profile and activity details. |
-| `datafast_goals` | List custom goals for a website. |
-| `datafast_alerts` | List alerts for a website. |
-| `datafast_alert` | Get one alert. |
-| `datafast_alert_history` | Get alert history for a website. |
-| `datafast_funnels` | List funnels for a website. |
-| `datafast_funnel` | Get one funnel. |
-| `datafast_team` | List website team members. |
-| `datafast_api_keys` | List website API key metadata with key values redacted. |
-| `datafast_access_tokens` | List account access token metadata with token values redacted. |
 | `sentry_whoami` | Get the authenticated Sentry user for the configured token. |
 | `sentry_organizations` | List Sentry organizations visible to the token. |
 | `sentry_organization` | Get one Sentry organization by slug. |
@@ -139,8 +117,6 @@ CONVEX_DEPLOY_KEY=prod:your-deployment|...
 POSTHOG_HOST=https://us.posthog.com
 POSTHOG_PROJECT_ID=12345
 POSTHOG_PERSONAL_API_KEY=phx_...
-DATAFAST_TOKEN=dft_...
-DATAFAST_WEBSITE_ID=your_datafast_website_id
 SENTRY_ACCESS_TOKEN=sntrys_...
 SENTRY_ORGANIZATION_SLUG=your-sentry-org
 ```
@@ -173,7 +149,7 @@ GitHub Actions CI runs on every push and pull request. It installs dependencies,
 
 ## Deploy On Railway
 
-Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, MongoDB, Convex, PostHog, DataFast, and Sentry.
+Railway is the recommended hosted target for this project because it runs the app as a normal Node.js/Docker service. That means all integrations work without a runtime rewrite: Postgres, MySQL, Redis, MongoDB, Convex, PostHog, and Sentry.
 
 The repository includes `railway.json` for Dockerfile-based deploys and `/health` health checks.
 
@@ -282,7 +258,7 @@ Supported request headers:
 
 | Header | Description |
 | --- | --- |
-| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `mongodb`, `convex`, `posthog`, `datafast`, `sentry`. |
+| `X-MCP-Integrations` | Optional comma-separated allowlist: `postgres`, `mysql`, `redis`, `mongodb`, `convex`, `posthog`, `sentry`. |
 | `X-Query-Timeout-Ms` | Optional per-request SQL timeout override, capped at `60000`. |
 | `X-Postgres-Url` | Direct Postgres URL. Alternative to individual Postgres fields. |
 | `X-Postgres-Host` | Postgres host. |
@@ -320,13 +296,6 @@ Supported request headers:
 | `X-PostHog-Project-Id` | Numeric PostHog project ID. |
 | `X-PostHog-Personal-Api-Key` | PostHog personal API key for private API reads. |
 | `X-PostHog-Api-Key` | Alias for `X-PostHog-Personal-Api-Key`. |
-| `X-DataFast-Token` | DataFast `dft_` account token. Use least-privilege read scopes. |
-| `X-DataFast-Site-Key` | DataFast `df_` website API key scoped to one website. |
-| `X-DataFast-Api-Key` | Alias for `X-DataFast-Token`. |
-| `X-DataFast-Website-Id` | DataFast website ID. Required with `dft_` tokens unless passed to tools. |
-| `X-DataFast-Api-Base` | Optional DataFast API base. Defaults to `https://datafa.st`. |
-| `X-DataFast-Max-Results` | DataFast result cap, capped at `250`. |
-| `X-DataFast-Timeout-Ms` | DataFast request timeout, capped at `60000`. |
 | `X-Sentry-Access-Token` | Sentry user auth token with read scopes. |
 | `X-Sentry-Auth-Token` | Alias for `X-Sentry-Access-Token`. |
 | `X-Sentry-Token` | Alias for `X-Sentry-Access-Token`. |
@@ -452,19 +421,6 @@ Get the PostHog values:
 
 Do not use the public project token or `api_token` for `POSTHOG_PERSONAL_API_KEY`; private read endpoints require a personal API key, usually starting with `phx_`.
 
-### DataFast
-
-DataFast uses the official API directly. Prefer a least-privilege `dft_` account token with `analytics:read` and `websites:read`, scoped to specific websites, or a `df_` website API key for one website.
-
-| Variable | Description |
-| --- | --- |
-| `DATAFAST_API_BASE` | DataFast API base. Defaults to `https://datafa.st`. |
-| `DATAFAST_TOKEN` | DataFast `dft_` account token. |
-| `DATAFAST_SITE_KEY` | DataFast `df_` website API key. Takes precedence over `DATAFAST_TOKEN`. |
-| `DATAFAST_WEBSITE_ID` | Default website ID for tools that need one. |
-| `DATAFAST_MAX_RESULTS` | Default result cap. Defaults to `100`, capped at `250`. |
-| `DATAFAST_TIMEOUT_MS` | Request timeout. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
-
 ### Sentry
 
 Sentry uses the REST API directly. This server does not proxy `https://mcp.sentry.dev/mcp` because the official hosted MCP includes OAuth flows and write-capable tools for project/team/issue management.
@@ -481,16 +437,6 @@ Sentry uses the REST API directly. This server does not proxy `https://mcp.sentr
 | `SENTRY_REGION_URL` | Optional Sentry SaaS regional URL, such as `https://us.sentry.io`. Usually discovered by `sentry_organizations`. |
 | `SENTRY_MAX_RESULTS` | Default result cap. Defaults to `25`, capped at `100`. |
 | `SENTRY_TIMEOUT_MS` | Request timeout. Defaults to `QUERY_TIMEOUT_MS`, capped at `60000`. |
-
-## DataFast Safety Model
-
-The DataFast integration is GET/read-only only.
-
-- Exposed tools mirror read features from the official `@datafast/cli`: filterable analytics, visitors including revenue-event filters, account metadata, websites, goals, alerts, and funnels.
-- Write operations from the official CLI/MCP, such as creating websites, goals, payments, alerts, funnels, tokens, API keys, or team members, are not exposed.
-- Tokens are passed in headers or env vars, never URL query parameters.
-- List outputs are capped with `DATAFAST_MAX_RESULTS` or request header overrides, up to `250`.
-- Tool outputs pass through common secret redaction.
 
 ## Sentry Safety Model
 
