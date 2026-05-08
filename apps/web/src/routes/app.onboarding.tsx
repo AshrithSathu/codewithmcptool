@@ -80,8 +80,8 @@ function OnboardingPage() {
         <p className="text-sm text-muted-foreground">Step 1</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight">Choose integrations</h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          These selections become metadata in Convex and shape the generated MCP install
-          config. No API keys or database URLs are collected here.
+          Choose the tools your assistant should be able to use. No API keys or database URLs
+          are collected here.
         </p>
       </div>
       {!currentOrg ? (
@@ -89,7 +89,7 @@ function OnboardingPage() {
           <CardHeader>
             <CardTitle>Create a workspace first</CardTitle>
             <CardDescription>
-              Integration selections are stored against an organization record in Convex.
+              Your selections are saved to this workspace so teammates can share the same setup.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -157,7 +157,7 @@ function OnboardingPage() {
           <div>
             <p className="font-medium">{selected.length} integrations selected</p>
             <p className="text-sm text-muted-foreground">
-              Next, generate an install config with placeholders for local-only secrets.
+              Next, generate an install config with placeholders for private keys.
             </p>
           </div>
           <Button disabled={!currentOrg || isSaving} onClick={handleSave}>

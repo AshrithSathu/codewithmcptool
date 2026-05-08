@@ -60,16 +60,16 @@ function InstallPage() {
         <p className="text-sm text-muted-foreground">Step 2</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight">Install config</h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          This config is designed for local MCP clients. Replace placeholders on your machine;
-          third-party API keys never need to be entered into this SaaS.
+          Copy this into your AI client, then fill in the placeholders on your machine. Third-party
+          API keys never need to be entered into this dashboard.
         </p>
       </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-4">
             <div>
-              <CardTitle>MCP client JSON</CardTitle>
-              <CardDescription>Paste into Claude, Cursor, OpenCode, or another MCP client.</CardDescription>
+              <CardTitle>AI client JSON</CardTitle>
+              <CardDescription>Paste into Claude, Cursor, OpenCode, or another compatible client.</CardDescription>
             </div>
             <Button
               disabled={!issuedToken || selectedIntegrations.length === 0}
@@ -89,7 +89,7 @@ function InstallPage() {
               <div className="rounded-2xl border bg-muted/40 p-5">
                 <p className="font-medium">Create a workspace first.</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Install config is generated from organization-scoped onboarding metadata.
+                  Install config is generated from your workspace setup.
                 </p>
                 <Button asChild className="mt-4">
                   <Link to="/app/onboarding">Create workspace</Link>
@@ -102,7 +102,7 @@ function InstallPage() {
                     <div>
                       <p className="font-medium">Workspace bearer token</p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Tokens are unique per workspace and provider selection. Convex stores only a hash; the full token is shown once.
+                        Tokens are unique per workspace and provider selection. The full token is shown once.
                       </p>
                       {mcpTokens && mcpTokens.length > 0 && !issuedToken ? (
                         <p className="mt-2 text-sm text-muted-foreground">

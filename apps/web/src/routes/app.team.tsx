@@ -13,11 +13,10 @@ function TeamPage() {
   return (
     <section className="grid max-w-3xl gap-6">
       <div>
-        <p className="text-sm text-muted-foreground">WorkOS organization</p>
+        <p className="text-sm text-muted-foreground">Team access</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight">Invite your team</h1>
         <p className="mt-3 text-muted-foreground">
-          This page will call a Convex action that sends WorkOS organization invitations with
-          role slugs. The UI is ready for that mutation in the next backend step.
+          Bring teammates into this workspace so they can use the same approved setup.
         </p>
       </div>
       <Card>
@@ -26,7 +25,7 @@ function TeamPage() {
             <MailPlus className="size-5" /> Send invitation
           </CardTitle>
           <CardDescription>
-            Invitees join the same WorkOS organization and inherit access to this platform.
+            Invitees will get access to this workspace after invitations are enabled.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -35,7 +34,7 @@ function TeamPage() {
             <Input id="email" type="email" placeholder="teammate@company.com" />
           </div>
           <Button className="w-fit" disabled>
-            <Users className="size-4" /> Connect WorkOS invite action next
+            <Users className="size-4" /> Invitations coming soon
           </Button>
         </CardContent>
       </Card>

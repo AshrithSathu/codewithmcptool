@@ -31,19 +31,18 @@ function DashboardPage() {
   return (
     <section className="grid gap-6">
       <div>
-        <p className="text-sm text-muted-foreground">SaaS setup</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">Launch checklist</h1>
+        <p className="text-sm text-muted-foreground">Workspace setup</p>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">Get connected</h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          This shell is wired for WorkOS teams, Convex metadata, and local-only integration
-          secrets. Next steps will connect the UI to real Convex mutations and MCP token
-          generation.
+          Create a workspace, choose the tools your team wants to use, and generate a secure
+          install config for your AI assistant.
         </p>
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Workspace metadata</CardTitle>
+          <CardTitle>Workspace</CardTitle>
           <CardDescription>
-            Convex stores only product metadata: users, org membership, onboarding state, and MCP token hashes.
+            We keep setup progress and token references here. Private API keys stay on your machine.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
@@ -76,18 +75,18 @@ function DashboardPage() {
         {[
           {
             icon: ShieldCheck,
-            title: 'Auth ready',
-            description: 'WorkOS AuthKit wraps the app and can pass JWTs into Convex.',
+            title: 'Account access',
+            description: 'Sign in securely and invite the teammates who need this setup.',
           },
           {
             icon: CheckCircle2,
-            title: 'Integration picker',
-            description: 'Users select integrations without typing secrets into the SaaS.',
+            title: 'Choose tools',
+            description: 'Select the data sources your assistant should be able to query.',
           },
           {
             icon: Copy,
-            title: 'Config generator',
-            description: 'Install JSON is assembled with local placeholder headers.',
+            title: 'Copy config',
+            description: 'Paste the generated setup into your AI client and add keys locally.',
           },
         ].map((item) => (
           <Card key={item.title}>
@@ -103,7 +102,7 @@ function DashboardPage() {
         <CardHeader>
           <CardTitle>Recommended path</CardTitle>
           <CardDescription>
-            Finish onboarding, generate the config, then invite teammates into the WorkOS org.
+            Choose integrations, generate your install config, then invite teammates.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">

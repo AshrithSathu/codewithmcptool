@@ -16,7 +16,7 @@ function LoginPage() {
         <CardHeader>
           <CardTitle>Sign in to Data MCP</CardTitle>
           <CardDescription>
-            Use WorkOS AuthKit to create or join your organization.
+            Create an account or sign in to manage your workspace.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
