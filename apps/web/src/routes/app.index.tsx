@@ -1,14 +1,27 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { api } from '@data-mcp/backend/api'
-import { integrationCatalog, stringifyInstallConfig, type IntegrationId } from '@data-mcp/shared'
+import {
+  getHeadersForAuthOption,
+  getSelectedAuthOptionId,
+  integrationCatalog,
+  isHeaderRequiredForAuthOption,
+  mcpInstallClients,
+  mcpInstallScopes,
+  stringifyInstallConfig,
+  type IntegrationAuthSelections,
+  type IntegrationId,
+  type McpInstallClientId,
+  type McpInstallScopeId,
+} from '@data-mcp/shared'
 import { Check, Copy } from 'lucide-react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { useEffect } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Badge } from '#components/ui/badge'
 import { Button } from '#components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#components/ui/card'
 import { Checkbox } from '#components/ui/checkbox'
+import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs'
 import { useCurrentOrg } from '#hooks/use-current-org'
 import { useSetupWizard } from '#hooks/use-setup-wizard'
 
@@ -17,6 +30,9 @@ export const Route = createFileRoute('/app/')({
 })
 
 function SetupPage() {
+  const [selectedAuthOptions, setSelectedAuthOptions] = useState<IntegrationAuthSelections>({})
+  const [selectedInstallClient, setSelectedInstallClient] = useState<McpInstallClientId>('claude-code')
+  const [selectedInstallScope, setSelectedInstallScope] = useState<McpInstallScopeId>('local')
   const { currentOrg, isLoading } = useCurrentOrg()
   const step = useSetupWizard((state) => state.step)
   const selectedIntegrations = useSetupWizard((state) => state.selectedIntegrations)
@@ -56,17 +72,20 @@ function SetupPage() {
     serverUrl: mcpServerUrl,
     mcpToken: issuedToken ?? 'mcp_live_GENERATE_A_TOKEN_BELOW',
     selectedIntegrations,
-  })
+    selectedAuthOptions,
+  }, selectedInstallClient)
   const displayInstallConfig = stringifyInstallConfig({
     serverUrl: mcpServerUrl,
     mcpToken: issuedToken ? 'mcp_live_REVEAL_AND_COPY_FROM_MODAL' : 'mcp_live_GENERATE_A_TOKEN_BELOW',
     selectedIntegrations,
-  })
+    selectedAuthOptions,
+  }, selectedInstallClient)
   const dashboardInstallConfig = stringifyInstallConfig({
     serverUrl: mcpServerUrl,
     mcpToken: issuedToken ? 'mcp_live_REVEAL_AND_COPY_FROM_MODAL' : 'mcp_live_REGENERATE_TO_COPY_FULL_TOKEN',
     selectedIntegrations,
-  })
+    selectedAuthOptions,
+  }, selectedInstallClient)
   const isDashboardLoading = Boolean(
     currentOrg?.onboardingComplete && (integrationSetups === undefined || mcpTokens === undefined || !isSelectionHydrated),
   )
@@ -104,6 +123,10 @@ function SetupPage() {
     setIssuedToken(null)
     setIsSecretModalOpen(false)
     setIsSecretRevealed(false)
+  }
+
+  function handleSelectAuthOption(integrationId: IntegrationId, authOptionId: string) {
+    setSelectedAuthOptions((current) => ({ ...current, [integrationId]: authOptionId }))
   }
 
   async function handleIssueToken() {
@@ -266,6 +289,12 @@ function SetupPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
+            <ProviderConfigPanel
+              integrations={selectedItems}
+              onSelectAuthOption={handleSelectAuthOption}
+              selectedAuthOptions={selectedAuthOptions}
+            />
+
             <div className="rounded-xl border bg-muted/40 p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -299,27 +328,21 @@ function SetupPage() {
               ) : null}
             </div>
 
-            <div className="grid gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-medium">Install JSON</p>
-                <Button
-                  disabled={!issuedToken}
-                  variant="outline"
-                  size="sm"
-                  onClick={() => navigator.clipboard.writeText(installConfig)}
-                >
-                  <Copy className="size-4" /> Copy
-                </Button>
-              </div>
+            <InstallConfigOutput
+              canCopy={Boolean(issuedToken)}
+              copyValue={installConfig}
+              displayValue={dashboardInstallConfig}
+              onSelectClient={setSelectedInstallClient}
+              onSelectScope={setSelectedInstallScope}
+              selectedClient={selectedInstallClient}
+              selectedScope={selectedInstallScope}
+            >
               {!issuedToken ? (
                 <p className="text-sm text-muted-foreground">
                   Generate a new token to copy a complete install config. Existing full tokens cannot be shown again.
                 </p>
               ) : null}
-              <pre className="overflow-x-auto rounded-2xl bg-zinc-950 p-5 text-sm text-zinc-100">
-                <code>{dashboardInstallConfig}</code>
-              </pre>
-            </div>
+            </InstallConfigOutput>
           </CardContent>
         </Card>
       </section>
@@ -435,6 +458,11 @@ function SetupPage() {
                 )
               })}
             </div>
+            <ProviderConfigPanel
+              integrations={selectedItems}
+              onSelectAuthOption={handleSelectAuthOption}
+              selectedAuthOptions={selectedAuthOptions}
+            />
             <Button
               className="w-fit"
               disabled={!currentOrg || selectedIntegrations.length === 0 || isSavingIntegrations}
@@ -464,6 +492,12 @@ function SetupPage() {
                 Choose at least one tool in Step 2 first.
               </div>
             )}
+
+            <ProviderConfigPanel
+              integrations={selectedItems}
+              onSelectAuthOption={handleSelectAuthOption}
+              selectedAuthOptions={selectedAuthOptions}
+            />
 
             <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -556,26 +590,200 @@ function SetupPage() {
               ) : null}
             </div>
 
-            <div className="grid gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-medium">Install JSON</p>
-                <Button
-                  disabled={!issuedToken}
-                  variant="outline"
-                  size="sm"
-                  onClick={() => navigator.clipboard.writeText(installConfig)}
-                >
-                  <Copy className="size-4" /> Copy
-                </Button>
-              </div>
-              <pre className="overflow-x-auto rounded-2xl bg-zinc-950 p-5 text-sm text-zinc-100">
-                <code>{displayInstallConfig}</code>
-              </pre>
-            </div>
+            <InstallConfigOutput
+              canCopy={Boolean(issuedToken)}
+              copyValue={installConfig}
+              displayValue={displayInstallConfig}
+              onSelectClient={setSelectedInstallClient}
+              onSelectScope={setSelectedInstallScope}
+              selectedClient={selectedInstallClient}
+              selectedScope={selectedInstallScope}
+            />
           </CardContent>
         </Card>
       ) : null}
     </section>
+  )
+}
+
+function InstallConfigOutput({
+  canCopy,
+  children,
+  copyValue,
+  displayValue,
+  onSelectClient,
+  onSelectScope,
+  selectedClient,
+  selectedScope,
+}: {
+  canCopy: boolean
+  children?: ReactNode
+  copyValue: string
+  displayValue: string
+  onSelectClient: (client: McpInstallClientId) => void
+  onSelectScope: (scope: McpInstallScopeId) => void
+  selectedClient: McpInstallClientId
+  selectedScope: McpInstallScopeId
+}) {
+  const selectedClientInfo = mcpInstallClients.find((client) => client.id === selectedClient) ?? mcpInstallClients[0]
+  const selectedScopeInfo = mcpInstallScopes.find((scope) => scope.id === selectedScope) ?? mcpInstallScopes[0]
+  const installLabel = `Install ${selectedClientInfo.language.toUpperCase()}`
+
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
+        <div className="grid gap-2">
+          <p className="font-medium">AI client</p>
+          <Tabs value={selectedClient} onValueChange={(value) => onSelectClient(value as McpInstallClientId)}>
+            <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4">
+              {mcpInstallClients.map((client) => (
+                <TabsTrigger key={client.id} value={client.id} className="h-auto py-2">
+                  {client.name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
+
+        <div className="grid gap-2">
+          <p className="font-medium">Install scope</p>
+          <Tabs value={selectedScope} onValueChange={(value) => onSelectScope(value as McpInstallScopeId)}>
+            <TabsList className="grid h-auto w-full grid-cols-2 sm:w-fit sm:min-w-80">
+              {mcpInstallScopes.map((scope) => (
+                <TabsTrigger key={scope.id} value={scope.id} className="h-auto py-2">
+                  {scope.name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <div className="rounded-xl border bg-background p-3">
+            <p className="text-sm font-medium">{selectedClientInfo.scopePaths[selectedScope]}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{selectedScopeInfo.description}</p>
+            {selectedScope === 'project' ? (
+              <p className="mt-2 text-xs text-amber-700">
+                Project-scoped files can be committed. Do not commit this config with real tokens or customer secrets; replace them with env references or placeholders first.
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="font-medium">{installLabel}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{selectedClientInfo.description}</p>
+          </div>
+          <Button
+            disabled={!canCopy}
+            variant="outline"
+            size="sm"
+            onClick={() => navigator.clipboard.writeText(copyValue)}
+          >
+            <Copy className="size-4" /> Copy
+          </Button>
+        </div>
+        {children}
+        <pre className="overflow-x-auto rounded-2xl bg-zinc-950 p-5 text-sm text-zinc-100">
+          <code>{displayValue}</code>
+        </pre>
+      </div>
+    </div>
+  )
+}
+
+function ProviderConfigPanel({
+  integrations,
+  onSelectAuthOption,
+  selectedAuthOptions,
+}: {
+  integrations: Array<(typeof integrationCatalog)[number]>
+  onSelectAuthOption: (integrationId: IntegrationId, authOptionId: string) => void
+  selectedAuthOptions: IntegrationAuthSelections
+}) {
+  if (integrations.length === 0) return null
+
+  return (
+    <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
+      <div className="grid gap-1">
+        <p className="font-medium">Provider connection options</p>
+        <p className="text-sm text-muted-foreground">
+          Choose one auth method where there are alternatives. Required headers must be filled; optional headers can be edited or removed from the final config.
+        </p>
+      </div>
+
+      <div className="grid gap-4">
+        {integrations.map((integration) => {
+          const selectedAuthOptionId = getSelectedAuthOptionId(integration, selectedAuthOptions)
+          const visibleHeaders = getHeadersForAuthOption(integration, selectedAuthOptionId)
+
+          return (
+            <div key={integration.id} className="grid gap-4 rounded-xl border bg-background p-4">
+              <div className="flex items-start gap-3">
+                <ProviderLogo integration={integration.id} size="sm" />
+                <div className="grid gap-1">
+                  <p className="font-medium">{integration.name}</p>
+                  <p className="text-sm text-muted-foreground">{integration.description}</p>
+                </div>
+              </div>
+
+              {integration.authOptions?.length ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {integration.authOptions.map((option) => {
+                    const selected = option.id === selectedAuthOptionId
+
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        className={`rounded-xl border p-3 text-left transition ${
+                          selected ? 'border-primary bg-primary/5 shadow-sm' : 'hover:border-foreground/30'
+                        }`}
+                        onClick={() => onSelectAuthOption(integration.id, option.id)}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-medium">{option.name}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{option.description}</p>
+                          </div>
+                          {selected ? <Check className="mt-0.5 size-4 shrink-0 text-primary" /> : null}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border bg-muted/20 p-3 text-sm text-muted-foreground">
+                  One configuration method is available for this provider.
+                </div>
+              )}
+
+              <div className="grid gap-2">
+                <p className="text-sm font-medium">Headers in the generated config</p>
+                <div className="grid gap-2">
+                  {visibleHeaders.map((header) => {
+                    const required = isHeaderRequiredForAuthOption(header, selectedAuthOptionId)
+
+                    return (
+                      <div key={header.name} className="rounded-lg border bg-muted/20 p-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <code className="rounded bg-background px-2 py-1 text-xs">{header.name}</code>
+                          <Badge variant={required ? 'default' : 'outline'}>
+                            {required ? 'Required' : 'Optional'}
+                          </Badge>
+                          {header.secret ? <Badge variant="secondary">Secret</Badge> : null}
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">{header.description}</p>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -625,7 +833,7 @@ function OneTimeSecretDialog({
                 <Copy className="size-4" /> Copy token
               </Button>
               <Button variant="outline" onClick={() => navigator.clipboard.writeText(installConfig)}>
-                Copy install JSON
+                Copy install config
               </Button>
             </div>
           </div>

@@ -13,10 +13,20 @@ export type IntegrationHeader = {
   name: string;
   placeholder: string;
   required?: boolean;
+  requiredForAuthOptions?: string[];
   secret?: boolean;
   includeInInstallConfig?: boolean;
+  authOptionIds?: string[];
   description: string;
 };
+
+export type IntegrationAuthOption = {
+  id: string;
+  name: string;
+  description: string;
+};
+
+export type IntegrationAuthSelections = Partial<Record<IntegrationId, string>>;
 
 export type IntegrationCatalogItem = {
   id: IntegrationId;
@@ -25,24 +35,79 @@ export type IntegrationCatalogItem = {
   description: string;
   accent: string;
   headers: IntegrationHeader[];
+  authOptions?: IntegrationAuthOption[];
   setupSteps: string[];
   scopes?: string[];
 };
 
-export const integrationCatalog = [
+export const integrationCatalog: IntegrationCatalogItem[] = [
   {
     id: "postgres",
     name: "Postgres",
     shortName: "PG",
     description: "Read-only SQL access for app data, analytics, and operational debugging.",
     accent: "from-sky-500 to-blue-600",
+    authOptions: [
+      {
+        id: "connection-url",
+        name: "Connection URL",
+        description: "Use X-Postgres-Url. Best when your database provider gives you one read-only connection string.",
+      },
+      {
+        id: "connection-fields",
+        name: "Individual connection fields",
+        description: "Use host, port, database, user, password, and SSL headers when you do not want to paste a single URL.",
+      },
+    ],
     headers: [
       {
         name: "X-Postgres-Url",
         placeholder: "postgresql://readonly_user:PASSWORD@HOST:5432/DB?sslmode=require",
         required: true,
         secret: true,
+        authOptionIds: ["connection-url"],
         description: "A read-only Postgres connection URL.",
+      },
+      {
+        name: "X-Postgres-Host",
+        placeholder: "db.example.com",
+        required: true,
+        authOptionIds: ["connection-fields"],
+        description: "Postgres host name.",
+      },
+      {
+        name: "X-Postgres-Port",
+        placeholder: "5432",
+        authOptionIds: ["connection-fields"],
+        description: "Postgres port. Defaults to 5432.",
+      },
+      {
+        name: "X-Postgres-Database",
+        placeholder: "app",
+        required: true,
+        authOptionIds: ["connection-fields"],
+        description: "Postgres database name.",
+      },
+      {
+        name: "X-Postgres-User",
+        placeholder: "readonly_user",
+        required: true,
+        authOptionIds: ["connection-fields"],
+        description: "Read-only Postgres user.",
+      },
+      {
+        name: "X-Postgres-Password",
+        placeholder: "PASSWORD",
+        secret: true,
+        includeInInstallConfig: true,
+        authOptionIds: ["connection-fields"],
+        description: "Postgres password. Optional only for passwordless databases.",
+      },
+      {
+        name: "X-Postgres-SSL",
+        placeholder: "true",
+        authOptionIds: ["connection-fields"],
+        description: "Set to true for TLS connections.",
       },
     ],
     setupSteps: [
@@ -57,13 +122,67 @@ export const integrationCatalog = [
     shortName: "MY",
     description: "Safe read-only MySQL queries with automatic statement policy checks.",
     accent: "from-orange-500 to-amber-500",
+    authOptions: [
+      {
+        id: "connection-url",
+        name: "Connection URL",
+        description: "Use X-MySQL-Url. Best when your database provider gives you one read-only connection string.",
+      },
+      {
+        id: "connection-fields",
+        name: "Individual connection fields",
+        description: "Use host, port, database, user, password, and SSL headers when you do not want to paste a single URL.",
+      },
+    ],
     headers: [
       {
         name: "X-MySQL-Url",
         placeholder: "mysql://readonly_user:PASSWORD@HOST:3306/DB",
         required: true,
         secret: true,
+        authOptionIds: ["connection-url"],
         description: "A read-only MySQL connection URL.",
+      },
+      {
+        name: "X-MySQL-Host",
+        placeholder: "db.example.com",
+        required: true,
+        authOptionIds: ["connection-fields"],
+        description: "MySQL host name.",
+      },
+      {
+        name: "X-MySQL-Port",
+        placeholder: "3306",
+        authOptionIds: ["connection-fields"],
+        description: "MySQL port. Defaults to 3306.",
+      },
+      {
+        name: "X-MySQL-Database",
+        placeholder: "app",
+        required: true,
+        authOptionIds: ["connection-fields"],
+        description: "MySQL database name.",
+      },
+      {
+        name: "X-MySQL-User",
+        placeholder: "readonly_user",
+        required: true,
+        authOptionIds: ["connection-fields"],
+        description: "Read-only MySQL user.",
+      },
+      {
+        name: "X-MySQL-Password",
+        placeholder: "PASSWORD",
+        secret: true,
+        includeInInstallConfig: true,
+        authOptionIds: ["connection-fields"],
+        description: "MySQL password. Optional only for passwordless databases.",
+      },
+      {
+        name: "X-MySQL-SSL",
+        placeholder: "true",
+        authOptionIds: ["connection-fields"],
+        description: "Set to true for TLS connections.",
       },
     ],
     setupSteps: [
@@ -78,13 +197,65 @@ export const integrationCatalog = [
     shortName: "RD",
     description: "Inspect keys and values through a read-only Redis command allowlist.",
     accent: "from-red-500 to-rose-600",
+    authOptions: [
+      {
+        id: "connection-url",
+        name: "Connection URL",
+        description: "Use X-Redis-Url. Best for managed Redis providers and TLS URLs such as rediss://.",
+      },
+      {
+        id: "connection-fields",
+        name: "Individual connection fields",
+        description: "Use host, port, username, password, database, and TLS headers when you do not want to paste a single URL.",
+      },
+    ],
     headers: [
       {
         name: "X-Redis-Url",
         placeholder: "rediss://readonly_user:PASSWORD@HOST:6379/0",
         required: true,
         secret: true,
+        authOptionIds: ["connection-url"],
         description: "A Redis URL, preferably using read-only ACL credentials.",
+      },
+      {
+        name: "X-Redis-Host",
+        placeholder: "redis.example.com",
+        required: true,
+        authOptionIds: ["connection-fields"],
+        description: "Redis host name.",
+      },
+      {
+        name: "X-Redis-Port",
+        placeholder: "6379",
+        authOptionIds: ["connection-fields"],
+        description: "Redis port. Defaults to 6379.",
+      },
+      {
+        name: "X-Redis-Username",
+        placeholder: "readonly_user",
+        authOptionIds: ["connection-fields"],
+        description: "Optional Redis ACL username.",
+      },
+      {
+        name: "X-Redis-Password",
+        placeholder: "PASSWORD",
+        secret: true,
+        includeInInstallConfig: true,
+        authOptionIds: ["connection-fields"],
+        description: "Optional Redis password or ACL token.",
+      },
+      {
+        name: "X-Redis-Database",
+        placeholder: "0",
+        authOptionIds: ["connection-fields"],
+        description: "Optional Redis database number.",
+      },
+      {
+        name: "X-Redis-TLS",
+        placeholder: "true",
+        authOptionIds: ["connection-fields"],
+        description: "Set to true to use TLS when not passing X-Redis-Url.",
       },
     ],
     setupSteps: [
@@ -197,7 +368,6 @@ export const integrationCatalog = [
       {
         name: "X-Sentry-Organization",
         placeholder: "your-sentry-org-slug",
-        required: true,
         description: "Your Sentry organization slug.",
       },
       {
@@ -219,19 +389,33 @@ export const integrationCatalog = [
     shortName: "RW",
     description: "Inspect Railway projects, services, deployments, logs, variables, domains, and volumes.",
     accent: "from-zinc-700 to-zinc-950",
+    authOptions: [
+      {
+        id: "account-token",
+        name: "Account, workspace, or OAuth token",
+        description: "Use X-Railway-Token. Best when the token can read multiple projects or a workspace.",
+      },
+      {
+        id: "project-token",
+        name: "Project token",
+        description: "Use X-Railway-Project-Token. Best for a single project/environment and sent with Railway's Project-Access-Token header.",
+      },
+    ],
     headers: [
       {
         name: "X-Railway-Token",
         placeholder: "railway_...",
         required: true,
         secret: true,
+        authOptionIds: ["account-token"],
         description: "A Railway account, workspace, or OAuth token with read access.",
       },
       {
         name: "X-Railway-Project-Token",
         placeholder: "project-token",
+        required: true,
         secret: true,
-        includeInInstallConfig: true,
+        authOptionIds: ["project-token"],
         description: "Use this instead for Railway project tokens.",
       },
       {
@@ -263,11 +447,23 @@ export const integrationCatalog = [
     shortName: "GCL",
     description: "Search GCP logs and inspect Cloud Logging buckets, views, log names, metrics, and resource descriptors.",
     accent: "from-blue-500 to-cyan-500",
+    authOptions: [
+      {
+        id: "access-token",
+        name: "Short-lived OAuth access token",
+        description: "Use X-GCP-Access-Token. Fastest setup if you can generate a temporary token locally.",
+      },
+      {
+        id: "service-account",
+        name: "Service account JSON key",
+        description: "Use X-GCP-Logging-Service-Account-Key-Base64. The key stays in your local MCP client config and mints short-lived tokens per request.",
+      },
+    ],
     headers: [
       {
         name: "X-GCP-Project-Id",
         placeholder: "my-gcp-project",
-        required: true,
+        requiredForAuthOptions: ["access-token"],
         description: "Default Google Cloud project ID for Logging reads.",
       },
       {
@@ -275,6 +471,7 @@ export const integrationCatalog = [
         placeholder: "ya29...",
         required: true,
         secret: true,
+        authOptionIds: ["access-token"],
         description: "Short-lived OAuth access token with Cloud Logging read scope.",
       },
       {
@@ -285,8 +482,9 @@ export const integrationCatalog = [
       {
         name: "X-GCP-Logging-Service-Account-Key-Base64",
         placeholder: "base64-service-account-json",
+        required: true,
         secret: true,
-        includeInInstallConfig: true,
+        authOptionIds: ["service-account"],
         description: "Optional alternative to X-GCP-Access-Token: base64-encoded service account JSON kept in your local MCP config.",
       },
     ],
@@ -297,8 +495,40 @@ export const integrationCatalog = [
     ],
     scopes: ["logging.read OAuth scope", "roles/logging.viewer"],
   },
-] satisfies IntegrationCatalogItem[];
+];
 
 export function getIntegrationById(id: IntegrationId) {
   return integrationCatalog.find((integration) => integration.id === id);
+}
+
+export function getSelectedAuthOptionId(
+  integration: IntegrationCatalogItem,
+  selectedAuthOptions: IntegrationAuthSelections | undefined,
+) {
+  const selectedAuthOptionId = selectedAuthOptions?.[integration.id];
+  const selectedAuthOption = integration.authOptions?.find((option) => option.id === selectedAuthOptionId);
+
+  return selectedAuthOption?.id ?? integration.authOptions?.[0]?.id;
+}
+
+export function getHeadersForAuthOption(
+  integration: IntegrationCatalogItem,
+  authOptionId: string | undefined,
+) {
+  return integration.headers.filter((header) => {
+    if (!header.authOptionIds) return true;
+    if (!authOptionId) return false;
+
+    return header.authOptionIds.includes(authOptionId);
+  });
+}
+
+export function isHeaderRequiredForAuthOption(
+  header: IntegrationHeader,
+  authOptionId: string | undefined,
+) {
+  return Boolean(
+    header.required ||
+      (authOptionId && header.requiredForAuthOptions?.includes(authOptionId)),
+  );
 }
