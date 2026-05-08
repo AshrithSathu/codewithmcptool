@@ -340,9 +340,29 @@ function SetupPage() {
       <div className="grid gap-3">
         <h1 className="text-4xl font-semibold tracking-tight">Setup</h1>
         <div className="grid gap-2 sm:grid-cols-3">
-          <StepPill active={activeStep === 1} done={Boolean(currentOrg)} label="Step 1" title="Workspace" />
-          <StepPill active={activeStep === 2} done={selectedIntegrations.length > 0} label="Step 2" title="Tools" />
-          <StepPill active={activeStep === 3} done={Boolean(issuedToken)} label="Step 3" title="Install" />
+          <StepPill
+            active={activeStep === 1}
+            done={Boolean(currentOrg)}
+            label="Step 1"
+            onClick={() => setStep(1)}
+            title="Workspace"
+          />
+          <StepPill
+            active={activeStep === 2}
+            disabled={!currentOrg}
+            done={selectedIntegrations.length > 0}
+            label="Step 2"
+            onClick={() => setStep(2)}
+            title="Tools"
+          />
+          <StepPill
+            active={activeStep === 3}
+            disabled={!currentOrg || selectedIntegrations.length === 0}
+            done={Boolean(issuedToken)}
+            label="Step 3"
+            onClick={() => setStep(3)}
+            title="Install"
+          />
         </div>
       </div>
 
@@ -621,15 +641,36 @@ function OneTimeSecretDialog({
   )
 }
 
-function StepPill({ active, done, label, title }: { active: boolean; done: boolean; label: string; title: string }) {
+function StepPill({
+  active,
+  disabled,
+  done,
+  label,
+  onClick,
+  title,
+}: {
+  active: boolean
+  disabled?: boolean
+  done: boolean
+  label: string
+  onClick: () => void
+  title: string
+}) {
   return (
-    <div className={`rounded-2xl border p-4 ${active ? 'border-primary bg-primary/5' : 'bg-card'}`}>
+    <button
+      type="button"
+      className={`rounded-2xl border p-4 text-left transition ${
+        active ? 'border-primary bg-primary/5' : 'bg-card hover:border-foreground/30 hover:bg-muted/30'
+      } ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+      disabled={disabled}
+      onClick={onClick}
+    >
       <p className="text-sm text-muted-foreground">{label}</p>
       <div className="mt-1 flex items-center justify-between gap-3">
         <p className="font-medium">{title}</p>
         {done ? <Check className="size-4 text-primary" /> : null}
       </div>
-    </div>
+    </button>
   )
 }
 
