@@ -7,15 +7,16 @@ ENV PATH="$PNPM_HOME:$PATH"
 
 RUN corepack enable
 
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY apps/mcp-server/package.json ./apps/mcp-server/package.json
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
 
-COPY tsconfig.json ./
-COPY src ./src
-RUN pnpm build
-RUN pnpm prune --prod
+COPY apps/mcp-server/tsconfig.json ./apps/mcp-server/tsconfig.json
+COPY apps/mcp-server/src ./apps/mcp-server/src
+RUN pnpm --filter @data-mcp/mcp-server build
+RUN pnpm --filter @data-mcp/mcp-server deploy --prod --legacy /prod/mcp-server
 
 FROM node:22-slim AS runner
 
@@ -28,9 +29,7 @@ ENV PATH="$PNPM_HOME:$PATH"
 
 RUN corepack enable
 
-COPY --from=build /app/package.json ./package.json
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
+COPY --from=build /prod/mcp-server ./
 
 EXPOSE 8080
 

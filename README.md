@@ -167,7 +167,7 @@ curl http://localhost:8080/health/all
 | `pnpm start` | Run the compiled server with Node.js. |
 | `pnpm test` | Run Vitest tests. |
 
-Railway deployment notes are in `docs/railway-deploy.md`.
+Railway deployment notes are in `apps/mcp-server/docs/railway-deploy.md`.
 
 GitHub Actions CI runs on every push and pull request. It installs dependencies, builds TypeScript, runs tests, and verifies the Docker image builds.
 
@@ -591,43 +591,27 @@ PostHog's `/query` endpoint is intended for ad-hoc analytics and embedded use ca
 ## Architecture
 
 ```txt
-src/
-  index.ts
-  server/
-    app.ts
-    auth.ts
-    health.ts
-    mcp.ts
-    response.ts
-  integrations/
-    registry.ts
-    types.ts
-    postgres/
-    mysql/
-    redis/
-    mongodb/
-    datafast/
-    sentry/
-    convex/
-    posthog/
-    shared/
-  security/
-    limits.ts
-    redaction.ts
-    mongodb-policy.ts
-    redis-policy.ts
-    sql-policy.ts
-  tenants/
-    tenant-config.ts
-    tenant-resolver.ts
-tests/
+apps/
+  mcp-server/
+    src/
+      index.ts
+      server/
+      integrations/
+      security/
+      tenants/
+    tests/
+    docs/
+packages/
+convex/
 ```
+
+`apps/mcp-server` is the existing hosted MCP service. `packages/` and `convex/` are reserved for the SaaS web app rollout: shared integration metadata and Convex-backed users, orgs, onboarding, and MCP token resolution.
 
 Adding a new integration should only require:
 
-1. Create a folder under `src/integrations/<name>/`.
+1. Create a folder under `apps/mcp-server/src/integrations/<name>/`.
 2. Implement the `Integration` interface.
-3. Add it to `src/integrations/registry.ts`.
+3. Add it to `apps/mcp-server/src/integrations/registry.ts`.
 
 ```ts
 export interface Integration {
@@ -650,4 +634,4 @@ export interface Integration {
 - For hosted SaaS, prefer request headers for user-owned integration credentials. If credentials are ever persisted, store them in an encrypted per-workspace vault, not process env vars.
 - Do not log secrets, query results, Convex tokens, or raw tool output by default.
 - Add per-workspace rate limits before public SaaS launch.
-- Move tenant credentials out of env vars into encrypted workspace-scoped config before multi-tenant production use.
+- For SaaS, keep customer-owned integration credentials local to the user's MCP client and pass them through request headers.

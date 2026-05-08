@@ -2,6 +2,7 @@
 .gitignore
 dist
 node_modules
+.turbo
 .env
 .env.*
 README.md
