@@ -1,9 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { api } from '@data-mcp/backend/api'
-import { integrationCatalog, stringifyInstallConfig } from '@data-mcp/shared'
+import { integrationCatalog, stringifyInstallConfig, type IntegrationId } from '@data-mcp/shared'
 import { Check, Copy } from 'lucide-react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
+import { siConvex, siMongodb, siMysql, siPostgresql, siPosthog, siRedis, siSentry } from 'simple-icons'
 import { useEffect, useRef } from 'react'
 import { Badge } from '#components/ui/badge'
 import { Button } from '#components/ui/button'
@@ -187,11 +188,7 @@ function SetupPage() {
                 {selectedItems.map((integration) => (
                   <div key={integration.id} className="rounded-xl border bg-muted/30 p-4">
                     <div className="flex items-center gap-3">
-                      <div
-                        className={`flex size-10 items-center justify-center rounded-xl bg-gradient-to-br ${integration.accent} text-xs font-semibold text-white`}
-                      >
-                        {integration.shortName}
-                      </div>
+                      <ProviderLogo integration={integration.id} size="md" />
                       <div>
                         <p className="font-medium">{integration.name}</p>
                         <p className="line-clamp-2 text-sm text-muted-foreground">{integration.description}</p>
@@ -236,11 +233,7 @@ function SetupPage() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-3">
-                        <div
-                          className={`flex size-9 items-center justify-center rounded-xl bg-gradient-to-br ${integration.accent} text-xs font-semibold text-white`}
-                        >
-                          {integration.shortName}
-                        </div>
+                        <ProviderLogo integration={integration.id} size="sm" />
                         <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
                       </div>
                       <p className="font-medium">{integration.name}</p>
@@ -404,11 +397,7 @@ function SetupPage() {
                     <Card className={checked ? 'border-primary shadow-sm' : 'hover:border-foreground/30'}>
                       <CardHeader>
                         <div className="flex items-start justify-between gap-4">
-                          <div
-                            className={`flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br ${integration.accent} text-sm font-semibold text-white`}
-                          >
-                            {integration.shortName}
-                          </div>
+                          <ProviderLogo integration={integration.id} size="lg" />
                           <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
                         </div>
                         <CardTitle>{integration.name}</CardTitle>
@@ -500,11 +489,7 @@ function SetupPage() {
                         }`}
                       >
                         <div className="flex items-center justify-between gap-3">
-                          <div
-                            className={`flex size-9 items-center justify-center rounded-xl bg-gradient-to-br ${integration.accent} text-xs font-semibold text-white`}
-                          >
-                            {integration.shortName}
-                          </div>
+                          <ProviderLogo integration={integration.id} size="sm" />
                           <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
                         </div>
                         <p className="font-medium">{integration.name}</p>
@@ -645,6 +630,33 @@ function StepPill({ active, done, label, title }: { active: boolean; done: boole
         {done ? <Check className="size-4 text-primary" /> : null}
       </div>
     </div>
+  )
+}
+
+const providerIcons = {
+  postgres: siPostgresql,
+  mysql: siMysql,
+  convex: siConvex,
+  posthog: siPosthog,
+  redis: siRedis,
+  mongodb: siMongodb,
+  sentry: siSentry,
+} satisfies Record<IntegrationId, { hex: string; path: string; title: string }>
+
+function ProviderLogo({ integration, size }: { integration: IntegrationId; size: 'sm' | 'md' | 'lg' }) {
+  const icon = providerIcons[integration]
+  const sizeClass = size === 'lg' ? 'size-12 rounded-2xl' : size === 'md' ? 'size-10 rounded-xl' : 'size-9 rounded-xl'
+  const iconSizeClass = size === 'lg' ? 'size-7' : size === 'md' ? 'size-6' : 'size-5'
+
+  return (
+    <span
+      className={`flex shrink-0 items-center justify-center border bg-white shadow-sm ${sizeClass}`}
+      style={{ color: `#${icon.hex}` }}
+    >
+      <svg className={iconSizeClass} role="img" aria-label={`${icon.title} logo`} viewBox="0 0 24 24">
+        <path fill="currentColor" d={icon.path} />
+      </svg>
+    </span>
   )
 }
 
