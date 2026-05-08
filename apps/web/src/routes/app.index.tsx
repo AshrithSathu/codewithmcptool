@@ -40,6 +40,11 @@ function SetupPage() {
   const mcpTokens = useQuery(api.mcpTokens.listForOrg, currentOrg ? { orgId: currentOrg._id } : 'skip')
   const saveSelectedIntegrations = useMutation(api.onboarding.saveSelectedIntegrations)
   const issueMcpToken = useAction(api.mcpTokens.issueMcpToken)
+  const persistedIntegrations =
+    integrationSetups?.filter((setup) => setup.selected).map((setup) => setup.integration) ?? []
+  const hasIntegrationChanges =
+    integrationSetups !== undefined && !sameIntegrations(selectedIntegrations, persistedIntegrations)
+  const isIntegrationStateLoading = Boolean(currentOrg) && integrationSetups === undefined
   const selectedItems = integrationCatalog.filter((integration) =>
     selectedIntegrations.includes(integration.id),
   )
@@ -77,8 +82,15 @@ function SetupPage() {
     }
   }
 
+  function handleToggleIntegration(integration: (typeof integrationCatalog)[number]['id']) {
+    toggleIntegration(integration)
+    setIssuedToken(null)
+    setIsSecretModalOpen(false)
+    setIsSecretRevealed(false)
+  }
+
   async function handleIssueToken() {
-    if (!currentOrg || selectedIntegrations.length === 0) return
+    if (!currentOrg || selectedIntegrations.length === 0 || hasIntegrationChanges) return
 
     setIsIssuingToken(true)
     try {
@@ -161,7 +173,7 @@ function SetupPage() {
                     key={integration.id}
                     type="button"
                     className="text-left"
-                    onClick={() => toggleIntegration(integration.id)}
+                    onClick={() => handleToggleIntegration(integration.id)}
                   >
                     <Card className={checked ? 'border-primary shadow-sm' : 'hover:border-foreground/30'}>
                       <CardHeader>
@@ -218,6 +230,65 @@ function SetupPage() {
               </div>
             )}
 
+            <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="font-medium">Modify integrations</p>
+                  <p className="text-sm text-muted-foreground">
+                    Add or remove tools anytime. Save changes before generating a new token.
+                  </p>
+                  {hasIntegrationChanges ? (
+                    <p className="mt-2 text-sm text-amber-600">
+                      Integration changes are not saved yet. Existing tokens will not include these changes.
+                    </p>
+                  ) : null}
+                </div>
+                <Button
+                  className="w-fit"
+                  disabled={
+                    !currentOrg ||
+                    selectedIntegrations.length === 0 ||
+                    isIntegrationStateLoading ||
+                    isSavingIntegrations ||
+                    !hasIntegrationChanges
+                  }
+                  onClick={handleSaveIntegrations}
+                >
+                  {isSavingIntegrations ? 'Saving...' : hasIntegrationChanges ? 'Save changes' : 'Saved'}
+                </Button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                {integrationCatalog.map((integration) => {
+                  const checked = selectedIntegrations.includes(integration.id)
+
+                  return (
+                    <button
+                      key={integration.id}
+                      type="button"
+                      className="text-left"
+                      onClick={() => handleToggleIntegration(integration.id)}
+                    >
+                      <div
+                        className={`grid gap-3 rounded-xl border bg-background p-4 transition ${
+                          checked ? 'border-primary shadow-sm' : 'hover:border-foreground/30'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div
+                            className={`flex size-9 items-center justify-center rounded-xl bg-gradient-to-br ${integration.accent} text-xs font-semibold text-white`}
+                          >
+                            {integration.shortName}
+                          </div>
+                          <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
+                        </div>
+                        <p className="font-medium">{integration.name}</p>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             <div className="rounded-xl border bg-muted/40 p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -232,7 +303,13 @@ function SetupPage() {
                   ) : null}
                 </div>
                 <Button
-                  disabled={!currentOrg || selectedIntegrations.length === 0 || isIssuingToken}
+                  disabled={
+                    !currentOrg ||
+                    selectedIntegrations.length === 0 ||
+                    isIntegrationStateLoading ||
+                    hasIntegrationChanges ||
+                    isIssuingToken
+                  }
                   onClick={handleIssueToken}
                 >
                   {isIssuingToken ? 'Generating...' : issuedToken ? 'Regenerate token' : 'Generate token'}
@@ -343,4 +420,11 @@ function StepPill({ active, done, label, title }: { active: boolean; done: boole
       </div>
     </div>
   )
+}
+
+function sameIntegrations(left: string[], right: string[]) {
+  if (left.length !== right.length) return false
+
+  const rightSet = new Set(right)
+  return left.every((integration) => rightSet.has(integration))
 }

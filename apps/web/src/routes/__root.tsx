@@ -9,6 +9,7 @@ function RootLayout() {
   const { isLoading, user } = useAuth()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const hideHeader = pathname === '/' || pathname === '/login' || pathname === '/callback'
+  const hideHeaderCta = pathname.startsWith('/app')
 
   return (
     <div className="min-h-svh bg-background text-foreground">
@@ -17,12 +18,12 @@ function RootLayout() {
           <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
             <Link to="/" className="flex items-center gap-3 font-semibold tracking-tight">
               <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-                DM
+                C
               </span>
-              <span>Data MCP</span>
+              <span>Comie</span>
             </Link>
             <nav className="flex min-w-16 justify-end text-sm text-muted-foreground">
-              {!isLoading ? (
+              {!isLoading && !hideHeaderCta ? (
                 <Link to={user ? '/app' : '/login'} className="hover:text-foreground">
                   {user ? 'Dashboard' : 'Sign in'}
                 </Link>
