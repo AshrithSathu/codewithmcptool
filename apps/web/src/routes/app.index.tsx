@@ -834,7 +834,7 @@ function highlightLine(line: string): ReactNode[] {
     lastIndex = start + match[0].length
   }
   if (lastIndex < line.length) {
-    parts.push(<Fragment key={key++}>{line.slice(lastIndex)}</Fragment>)
+    parts.push(<Fragment key={key}>{line.slice(lastIndex)}</Fragment>)
   }
 
   return parts
