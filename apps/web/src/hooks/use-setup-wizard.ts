@@ -1,7 +1,7 @@
 import type { IntegrationId } from '@data-mcp/shared'
 import { create } from 'zustand'
 
-type SetupStep = 1 | 2 | 3
+export type SetupStep = 1 | 2 | 3
 
 type SetupWizardState = {
   step: SetupStep
@@ -25,7 +25,7 @@ type SetupWizardState = {
 
 export const useSetupWizard = create<SetupWizardState>((set) => ({
   step: 1,
-  selectedIntegrations: ['postgres', 'sentry'],
+  selectedIntegrations: [],
   hydratedOrgId: null,
   issuedToken: null,
   isSecretModalOpen: false,

@@ -14,7 +14,7 @@ export type InstallConfigInput = {
   selectedAuthOptions?: IntegrationAuthSelections;
 };
 
-export type McpInstallClientId = "claude-code" | "cursor" | "codex" | "opencode";
+export type McpInstallClientId = "claude-code" | "cursor" | "codex" | "opencode" | "generic";
 export type McpInstallScopeId = "local" | "project";
 
 export const mcpInstallScopes = [
@@ -75,6 +75,16 @@ export const mcpInstallClients = [
     language: "json",
     description: "OpenCode remote MCP config with OAuth auto-detection disabled for header auth.",
   },
+  {
+    id: "generic",
+    name: "Generic MCP Client",
+    scopePaths: {
+      local: "Your client's local MCP config",
+      project: "Your client's project MCP config",
+    },
+    language: "json",
+    description: "Standard Streamable HTTP MCP server config with request headers.",
+  },
 ] as const satisfies ReadonlyArray<{
   id: McpInstallClientId;
   name: string;
@@ -85,10 +95,22 @@ export const mcpInstallClients = [
 
 const MCP_SERVER_NAME = "data-mcp";
 
+const integrationServerAliases: Partial<Record<IntegrationId, IntegrationId>> = {
+  supabase: "postgres",
+};
+
+function resolveServerIntegrationId(id: IntegrationId): IntegrationId {
+  return integrationServerAliases[id] ?? id;
+}
+
 export function buildMcpInstallHeaders(input: InstallConfigInput) {
+  const serverIntegrations = Array.from(
+    new Set(input.selectedIntegrations.map(resolveServerIntegrationId)),
+  );
+
   const headers: Record<string, string> = {
     Authorization: `Bearer ${input.mcpToken}`,
-    "X-MCP-Integrations": input.selectedIntegrations.join(","),
+    "X-MCP-Integrations": serverIntegrations.join(","),
   };
 
   for (const integration of integrationCatalog) {
@@ -176,6 +198,7 @@ export function stringifyInstallConfig(
   if (client === "cursor") return JSON.stringify(buildCursorInstallConfig(input), null, 2);
   if (client === "codex") return stringifyCodexInstallConfig(input);
   if (client === "opencode") return JSON.stringify(buildOpenCodeInstallConfig(input), null, 2);
+  if (client === "generic") return JSON.stringify(buildMcpInstallConfig(input), null, 2);
 
   return JSON.stringify(buildMcpInstallConfig(input), null, 2);
 }

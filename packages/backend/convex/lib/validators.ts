@@ -9,6 +9,8 @@ export const integrationId = v.union(
   v.literal("mongodb"),
   v.literal("sentry"),
   v.literal("railway"),
+  v.literal("supabase"),
+  v.literal("datadog"),
   v.literal("gcp-logging"),
 );
 
@@ -21,6 +23,8 @@ export const allIntegrationIds = [
   "mongodb",
   "sentry",
   "railway",
+  "supabase",
+  "datadog",
   "gcp-logging",
 ] as const;
 
