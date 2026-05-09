@@ -1,5 +1,6 @@
 import { Link, Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useAuth } from '@workos-inc/authkit-react'
+import { LogOut } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '#components/ui/button'
 import { useSyncCurrentUser } from '#hooks/use-sync-current-user'
@@ -28,19 +29,21 @@ function AppLayout() {
     <div className="min-h-svh">
       <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link to="/app" className="flex items-center gap-2.5 font-medium tracking-tight">
-            <span className="flex size-7 items-center justify-center rounded-md border border-border/70 bg-card text-[11px] font-semibold">
-              C
-            </span>
-            <span className="text-sm">Comie</span>
-            <span className="ml-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              Setup
+          <Link to="/app" className="grid gap-0.5 leading-tight">
+            <span className="font-instrument text-lg text-foreground">Comie.dev</span>
+            <span className="text-[11px] text-muted-foreground">
+              Give your AI full production access!
             </span>
           </Link>
           <div className="flex items-center gap-3">
             <span className="hidden text-xs text-muted-foreground sm:inline">{user.email}</span>
-            <Button variant="ghost" size="sm" onClick={() => signOut()}>
-              Sign out
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Sign out"
+              onClick={() => signOut()}
+            >
+              <LogOut className="size-4" />
             </Button>
           </div>
         </div>

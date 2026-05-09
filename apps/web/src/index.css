@@ -130,6 +130,12 @@
 }
 
 @layer utilities {
+  .font-instrument {
+    font-family: 'Instrument Sans', 'Geist Variable', sans-serif;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+
   .terminal-cursor::after {
     content: "";
     display: inline-block;

@@ -14,8 +14,8 @@ import {
 } from '@data-mcp/shared'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { ArrowRight, Check, ChevronDown, Copy, Loader2, Lock, ShieldCheck, Sparkles } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowRight, Check, CheckCircle2, ChevronDown, Copy, Loader2, Lock } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button } from '#components/ui/button'
 import { useAnalyticsCapture } from '#lib/analytics'
 import { useCurrentOrg } from '#hooks/use-current-org'
@@ -37,20 +37,6 @@ const EXAMPLE_PROMPTS = [
   'Find the slowest query in Postgres.',
   'Analyze this Sentry issue.',
 ] as const
-
-const CAPABILITY_LINES: Partial<Record<IntegrationId, string>> = {
-  postgres: 'Analyze production queries',
-  mysql: 'Run safe MySQL reads',
-  supabase: 'Inspect Supabase tables',
-  redis: 'Inspect Redis cache behavior',
-  mongodb: 'Read MongoDB collections',
-  convex: 'Inspect Convex deployments',
-  sentry: 'Trace Sentry issues',
-  posthog: 'Correlate PostHog analytics',
-  datadog: 'Search Datadog telemetry',
-  railway: 'Inspect Railway deployments',
-  'gcp-logging': 'Search Google Cloud logs',
-}
 
 const PRIMARY_AUTH_HINT: Record<IntegrationId, string> = {
   postgres: 'Paste a read-only connection URL.',
@@ -297,46 +283,96 @@ function Stepper({
   canEnterStep3: boolean
   onSelect: (step: SetupStep) => void
 }) {
-  const items: Array<{ id: SetupStep; label: string; enabled: boolean }> = [
-    { id: 1, label: 'Select tools', enabled: true },
-    { id: 2, label: 'Generate access', enabled: canEnterStep2 },
-    { id: 3, label: 'Install', enabled: canEnterStep3 },
+  const items: Array<{
+    id: SetupStep
+    label: string
+    description: string
+    enabled: boolean
+    lockedReason?: string
+  }> = [
+    { id: 1, label: 'Select tools', description: 'Pick your stack', enabled: true },
+    {
+      id: 2,
+      label: 'Generate access',
+      description: 'Create read-only tokens',
+      enabled: canEnterStep2,
+      lockedReason: 'Select tools first',
+    },
+    {
+      id: 3,
+      label: 'Install',
+      description: 'Drop into your AI',
+      enabled: canEnterStep3,
+      lockedReason: 'Generate access',
+    },
   ]
 
   return (
-    <nav aria-label="Onboarding progress" className="flex items-center gap-3 text-sm">
+    <nav
+      aria-label="Onboarding progress"
+      className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
+    >
       {items.map((item, index) => {
         const active = currentStep === item.id
         const passed = currentStep > item.id
+        const locked = !item.enabled
         return (
-          <div key={item.id} className="flex items-center gap-3">
+          <div key={item.id} className="contents">
             <button
               type="button"
-              disabled={!item.enabled}
-              onClick={() => onSelect(item.id)}
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 transition ${
+              aria-disabled={locked}
+              onClick={() => {
+                if (!locked) onSelect(item.id)
+              }}
+              className={`group relative flex w-full items-center gap-4 rounded-2xl border px-5 py-4 text-left transition ${
                 active
-                  ? 'border-foreground/40 bg-foreground/5 text-foreground'
+                  ? 'border-foreground/50 bg-foreground/[0.04] shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_10px_30px_-18px_rgba(255,255,255,0.18)]'
                   : passed
-                    ? 'border-border text-muted-foreground hover:text-foreground'
-                    : 'border-border/60 text-muted-foreground/70'
-              } ${!item.enabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                    ? 'border-border/70 bg-card/40 text-foreground hover:border-foreground/30'
+                    : 'border-border/50 bg-card/20 text-muted-foreground/80 hover:border-foreground/20'
+              } ${locked ? 'cursor-help opacity-60' : 'cursor-pointer'}`}
             >
               <span
-                className={`flex size-5 items-center justify-center rounded-full border text-[10px] font-medium ${
+                className={`flex size-10 shrink-0 items-center justify-center rounded-full border text-sm font-medium tabular-nums ${
                   active
-                    ? 'border-foreground/60 text-foreground'
+                    ? 'border-foreground/60 bg-foreground text-background'
                     : passed
-                      ? 'border-foreground/40 bg-foreground/10 text-foreground'
-                      : 'border-border text-muted-foreground'
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-border/70 text-muted-foreground'
                 }`}
               >
-                {passed ? <Check className="size-3" /> : item.id}
+                {passed ? <Check className="size-4" /> : item.id}
               </span>
-              <span className="text-xs font-medium tracking-tight">{item.label}</span>
+              <span className="grid gap-0.5">
+                <span
+                  className={`text-[10px] uppercase tracking-[0.18em] ${
+                    active ? 'text-foreground/80' : 'text-muted-foreground'
+                  }`}
+                >
+                  Step {item.id}
+                </span>
+                <span className="text-base font-medium tracking-tight text-foreground">
+                  {item.label}
+                </span>
+                <span className="text-[11px] text-muted-foreground">{item.description}</span>
+              </span>
+
+              {locked && item.lockedReason ? (
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute -top-2 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-border/70 bg-card px-2.5 py-1.5 text-[11px] font-medium text-foreground opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                >
+                  {item.lockedReason}
+                </span>
+              ) : null}
             </button>
             {index < items.length - 1 ? (
-              <span className="h-px w-6 bg-border/60" aria-hidden />
+              <span
+                className="hidden items-center justify-center sm:flex"
+                aria-hidden
+              >
+                <span className="h-px w-6 bg-border/50" />
+              </span>
             ) : null}
           </div>
         )
@@ -359,138 +395,78 @@ function StepSelectTools({
   const canContinue = selectedIntegrations.length > 0
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="grid gap-6">
-        <header className="grid gap-2">
-          <h1 className="text-3xl font-semibold tracking-tight">Select your stack</h1>
-          <p className="text-sm text-muted-foreground">
-            Choose the tools your AI should understand.
-          </p>
-        </header>
+    <div className="grid gap-6">
+      <header className="grid gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Select your stack</h1>
+        <p className="text-sm text-muted-foreground">
+          Choose the tools your AI should understand.
+        </p>
+      </header>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {integrationCatalog.map((integration) => {
-            const checked = selectedIntegrations.includes(integration.id)
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {integrationCatalog.map((integration) => {
+          const checked = selectedIntegrations.includes(integration.id)
 
-            return (
-              <button
-                key={integration.id}
-                type="button"
-                aria-pressed={checked}
-                onClick={() => onToggle(integration.id)}
-                className={`group relative flex flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-all ${
-                  checked
-                    ? 'border-foreground/40 shadow-[0_0_0_1px_rgba(255,255,255,0.06),0_8px_30px_-12px_rgba(255,255,255,0.12)]'
-                    : 'border-border/60 hover:border-foreground/30 hover:bg-card/80'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <ProviderLogo integration={integration.id} size="md" />
-                  <span
-                    className={`flex size-5 shrink-0 items-center justify-center rounded-full border transition ${
-                      checked
-                        ? 'border-foreground/60 bg-foreground text-background'
-                        : 'border-border/70 bg-transparent'
-                    }`}
-                  >
-                    {checked ? <Check className="size-3" /> : null}
-                  </span>
-                </div>
-                <div className="grid gap-1">
-                  <p className="text-sm font-medium">{integration.name}</p>
-                  <p className="line-clamp-2 text-xs text-muted-foreground">
-                    {integration.description}
-                  </p>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-
-        <TrustRow />
-
-        <div className="flex items-center justify-end pt-2">
-          <Button disabled={!canContinue || isSaving} onClick={onContinue} size="lg">
-            {isSaving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" /> Saving…
-              </>
-            ) : (
-              <>
-                Continue <ArrowRight className="size-4" />
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
-
-      <CapabilityPreview selectedIntegrations={selectedIntegrations} />
-    </div>
-  )
-}
-
-function CapabilityPreview({ selectedIntegrations }: { selectedIntegrations: IntegrationId[] }) {
-  const lines = selectedIntegrations
-    .map((id) => CAPABILITY_LINES[id])
-    .filter((line): line is string => Boolean(line))
-
-  return (
-    <aside className="lg:sticky lg:top-24 lg:self-start">
-      <div className="grid gap-5 rounded-2xl border border-border/60 bg-card/40 p-5">
-        <div className="flex items-center gap-2">
-          <Sparkles className="size-3.5 text-muted-foreground" />
-          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-            Live preview
-          </p>
-        </div>
-
-        <div className="grid gap-2">
-          <p className="text-sm font-medium">Your AI can now:</p>
-          {lines.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Select a tool to start unlocking capabilities.
-            </p>
-          ) : (
-            <ul className="grid gap-1.5">
-              {lines.map((line) => (
-                <li
-                  key={line}
-                  className="fade-in-up flex items-center gap-2 text-xs text-foreground/85"
+          return (
+            <button
+              key={integration.id}
+              type="button"
+              aria-pressed={checked}
+              onClick={() => onToggle(integration.id)}
+              className={`group relative flex flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-all ${
+                checked
+                  ? 'border-foreground/40 shadow-[0_0_0_1px_rgba(255,255,255,0.06),0_8px_30px_-12px_rgba(255,255,255,0.12)]'
+                  : 'border-border/60 hover:border-foreground/30 hover:bg-card/80'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <ProviderLogo integration={integration.id} size="md" />
+                <span
+                  className={`flex size-5 shrink-0 items-center justify-center rounded-full border transition ${
+                    checked
+                      ? 'border-foreground/60 bg-foreground text-background'
+                      : 'border-border/70 bg-transparent'
+                  }`}
                 >
-                  <Check className="size-3 text-foreground/60" />
-                  {line}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="border-t border-border/60 pt-4">
-          <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-            Try asking
-          </p>
-          <ul className="grid gap-1.5">
-            {EXAMPLE_PROMPTS.map((prompt) => (
-              <li
-                key={prompt}
-                className="rounded-lg border border-border/40 bg-background/60 px-2.5 py-2 font-mono text-[11px] leading-snug text-muted-foreground"
-              >
-                <span className="text-foreground/70">&gt;</span> {prompt}
-              </li>
-            ))}
-          </ul>
-        </div>
+                  {checked ? <Check className="size-3" /> : null}
+                </span>
+              </div>
+              <div className="grid gap-1">
+                <p className="text-sm font-medium">{integration.name}</p>
+                <p className="line-clamp-2 text-xs text-muted-foreground">
+                  {integration.description}
+                </p>
+              </div>
+            </button>
+          )
+        })}
       </div>
-    </aside>
+
+      <TrustRow />
+
+      <div className="flex items-center justify-end pt-2">
+        <Button disabled={!canContinue || isSaving} onClick={onContinue} size="lg">
+          {isSaving ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Saving…
+            </>
+          ) : (
+            <>
+              Continue <ArrowRight className="size-4" />
+            </>
+          )}
+        </Button>
+      </div>
+    </div>
   )
 }
 
 function TrustRow() {
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-foreground">
       {TRUST_SIGNALS.map((label) => (
         <span key={label} className="inline-flex items-center gap-1.5">
-          <Check className="size-3 text-foreground/70" />
+          <Check className="size-3 text-foreground" />
           {label}
         </span>
       ))}
@@ -619,7 +595,7 @@ function AccessCard({
               key={header.name}
               className="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-background/60 px-3 py-2"
             >
-              <code className="font-mono text-[11px] text-foreground/80">{header.name}</code>
+              <code className="font-mono text-[12px] font-medium text-foreground">{header.name}</code>
               {header.secret ? (
                 <span className="rounded-md border border-border/50 px-1.5 py-px text-[10px] uppercase tracking-wider text-muted-foreground">
                   secret
@@ -796,39 +772,13 @@ function StepInstall({
 
         <TerminalBlock content={installConfigDisplay} language={selectedClientInfo.language} />
 
-        <p className="text-[11px] text-muted-foreground">
-          Replace placeholder values locally, then paste into your terminal or config file.
+        <p className="flex flex-wrap items-center gap-2 text-base text-foreground">
+          Replace the
+          <span className="inline-flex items-center rounded-[3px] bg-amber-100 px-1 py-px font-mono text-[12px] text-amber-900 underline decoration-amber-500/70 decoration-dotted underline-offset-[3px]">
+            highlighted
+          </span>
+          values locally, then paste into your terminal or config file.
         </p>
-      </div>
-
-      <div className="grid gap-2 rounded-xl border border-border/60 bg-card/40 p-4">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="size-3.5" />
-            Production context enabled
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="size-3.5" />
-            MCP available globally
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="size-3.5" />
-            Works across your AI coding workflow
-          </span>
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1.5">
-          {clients
-            .filter((client) => client.id !== 'generic')
-            .map((client) => (
-              <span
-                key={client.id}
-                className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
-              >
-                <ClientGlyph client={client.id} className="size-3.5" />
-                {client.name}
-              </span>
-            ))}
-        </div>
       </div>
 
       {issuedToken ? (
@@ -851,7 +801,8 @@ function StepInstall({
         <Button variant="ghost" onClick={onBack}>
           Back
         </Button>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-2 text-base text-foreground">
+          <CheckCircle2 className="size-5 text-emerald-500" aria-hidden />
           Done. Drop into your terminal whenever you’re ready.
         </span>
       </div>
@@ -859,23 +810,58 @@ function StepInstall({
   )
 }
 
+const PLACEHOLDER_REGEX =
+  /(mcp_live_[A-Z_]+|ya29\.\.\.|[a-z][a-z0-9_]*_\.\.\.|\.\.\.|\bbase64-service-account-json\b|\bmy-gcp-project\b|\b(?:project|environment|service)-(?:token|id)\b|\byour-[a-z0-9][a-z0-9-]*(?:[.-][a-z0-9-]+)*(?:\|\.\.\.)?|\b(?:PASSWORD|HOST|DB|PROJECT)\b|\breadonly_user\b|\bcluster\.mongodb\.net\b|\b(?:db|redis)\.example\.com\b)/g
+
+function highlightLine(line: string): ReactNode[] {
+  const parts: ReactNode[] = []
+  let lastIndex = 0
+  let key = 0
+
+  for (const match of line.matchAll(PLACEHOLDER_REGEX)) {
+    const start = match.index ?? 0
+    if (start > lastIndex) {
+      parts.push(<Fragment key={key++}>{line.slice(lastIndex, start)}</Fragment>)
+    }
+    parts.push(
+      <mark
+        key={key++}
+        className="rounded-[3px] bg-amber-100 px-0.5 text-amber-900 underline decoration-amber-500/70 decoration-dotted underline-offset-[3px]"
+      >
+        {match[0]}
+      </mark>,
+    )
+    lastIndex = start + match[0].length
+  }
+  if (lastIndex < line.length) {
+    parts.push(<Fragment key={key++}>{line.slice(lastIndex)}</Fragment>)
+  }
+
+  return parts
+}
+
 function TerminalBlock({ content, language }: { content: string; language: 'json' | 'toml' }) {
+  const lines = content.split('\n')
+
   return (
-    <div className="overflow-hidden rounded-xl border border-border/70 bg-background">
-      <div className="flex items-center justify-between border-b border-border/50 bg-card/30 px-4 py-2">
+    <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white text-zinc-900 shadow-[0_1px_0_0_rgba(0,0,0,0.04)]">
+      <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4 py-2">
         <div className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-foreground/15" />
-          <span className="size-2 rounded-full bg-foreground/15" />
-          <span className="size-2 rounded-full bg-foreground/15" />
+          <span className="size-2 rounded-full bg-zinc-300" />
+          <span className="size-2 rounded-full bg-zinc-300" />
+          <span className="size-2 rounded-full bg-zinc-300" />
         </div>
-        <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-          {language}
-        </p>
+        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">{language}</p>
       </div>
-      <pre className="max-h-[420px] overflow-auto p-5 font-mono text-[12px] leading-relaxed text-foreground/90">
+      <pre className="max-h-[480px] overflow-auto p-5 font-mono text-[12px] leading-relaxed text-zinc-900">
         <code>
-          {content}
-          <span className="terminal-cursor inline-block text-foreground/60" aria-hidden />
+          {lines.map((line, index) => (
+            <Fragment key={index}>
+              {highlightLine(line)}
+              {index < lines.length - 1 ? '\n' : null}
+            </Fragment>
+          ))}
+          <span className="terminal-cursor inline-block text-zinc-500" aria-hidden />
         </code>
       </pre>
     </div>
@@ -904,25 +890,43 @@ function PromptSuggestions({ selectedCount }: { selectedCount: number }) {
   )
 }
 
-function ClientGlyph({ client, className }: { client: McpInstallClientId; className?: string }) {
-  const initials: Record<McpInstallClientId, string> = {
-    'claude-code': 'CC',
-    cursor: 'C',
-    codex: 'CX',
-    opencode: 'OC',
-    generic: 'M',
+const CLIENT_INITIALS: Record<McpInstallClientId, string> = {
+  'claude-code': 'CC',
+  cursor: 'C',
+  codex: 'CX',
+  opencode: 'OC',
+  generic: 'M',
+}
+
+function ClientGlyph({
+  client,
+  size = 'md',
+}: {
+  client: McpInstallClientId
+  size?: 'sm' | 'md'
+}) {
+  const [hasImage, setHasImage] = useState(true)
+  const sizeClass = size === 'sm' ? 'size-4' : 'size-7'
+  const containerClass =
+    size === 'sm'
+      ? 'inline-flex size-4 items-center justify-center'
+      : 'flex size-7 items-center justify-center rounded-md border border-border/60 bg-background/60 font-mono text-[10px] tracking-tight text-foreground/80'
+
+  if (hasImage && client !== 'generic') {
+    return (
+      <span className={containerClass}>
+        <img
+          src={`/clients/${client}.png`}
+          alt=""
+          aria-hidden
+          className={`${sizeClass} object-contain opacity-90`}
+          onError={() => setHasImage(false)}
+        />
+      </span>
+    )
   }
 
-  return (
-    <span
-      className={
-        className ??
-        'flex size-7 items-center justify-center rounded-md border border-border/60 bg-background/60 font-mono text-[10px] tracking-tight text-foreground/80'
-      }
-    >
-      {className ? null : initials[client]}
-    </span>
-  )
+  return <span className={containerClass}>{CLIENT_INITIALS[client]}</span>
 }
 
 function OneTimeSecretDialog({
