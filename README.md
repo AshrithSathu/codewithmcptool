@@ -416,6 +416,37 @@ The browser integration tracks sanitized pageviews, WorkOS user identity, worksp
 
 Convex-to-PostHog logs are configured separately in the Convex dashboard through Deployment Settings -> Integrations -> Log Streams. Convex Log Streams require a Convex Pro deployment and can send deployment logs to PostHog without adding a Convex-side package to this repo.
 
+### Web App Payments
+
+The web app uses Convex actions to create Dodo Payments checkout sessions for `/app/billing`. Dodo API keys and product IDs must be configured as Convex environment variables, not Vite variables, so they are never exposed to the browser.
+
+| Variable | Description |
+| --- | --- |
+| `DODO_PAYMENTS_API_KEY` | Dodo Payments API key used by Convex to create checkout sessions. |
+| `DODO_PAYMENTS_ENVIRONMENT` | `test_mode` or `live_mode`. Defaults to Dodo test mode when unset. |
+| `DODO_PAYMENTS_STARTER_PRODUCT_ID` | Dodo product ID for the Starter plan. |
+| `DODO_PAYMENTS_PRO_PRODUCT_ID` | Dodo product ID for the Pro plan. |
+
+Checkout session metadata includes the Convex org ID, user ID, selected plan, and `source=comie_web`. Card and payment details are collected by Dodo Payments checkout, not by Comie.
+
+#### Dodo Payments Setup
+
+1. Create or open your Dodo Payments business at `https://app.dodopayments.com`.
+2. Create two subscription products in Dodo for the Comie plans:
+   - Starter, used by `DODO_PAYMENTS_STARTER_PRODUCT_ID`.
+   - Pro, used by `DODO_PAYMENTS_PRO_PRODUCT_ID`.
+3. Copy each Dodo product ID from the product detail page. Product IDs are passed to Dodo as `product_cart[].product_id` when `/app/billing` starts checkout.
+4. Create a Dodo API key with permission to create checkout sessions.
+5. In the Convex dashboard for the target deployment, open Settings -> Environment Variables and set:
+   - `DODO_PAYMENTS_API_KEY`
+   - `DODO_PAYMENTS_ENVIRONMENT`, usually `test_mode` while testing and `live_mode` for production
+   - `DODO_PAYMENTS_STARTER_PRODUCT_ID`
+   - `DODO_PAYMENTS_PRO_PRODUCT_ID`
+6. Deploy Convex after setting the variables so the payment action can read them.
+7. Open `/app/billing`, choose a plan, and verify Dodo redirects to hosted checkout.
+
+For production, switch Dodo to live mode, use live product IDs, set `DODO_PAYMENTS_ENVIRONMENT=live_mode`, and test a full checkout flow before enforcing plan limits in the app.
+
 ### MCP Server Analytics
 
 The MCP server can also send sanitized usage analytics to PostHog through `posthog-node`. This is the primary product signal for actual MCP retention and activation because it records server-side `/mcp` requests and tool executions.

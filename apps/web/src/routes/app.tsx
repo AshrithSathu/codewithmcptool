@@ -38,6 +38,9 @@ function AppLayout() {
             </span>
           </Link>
           <div className="flex items-center gap-3">
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/app/billing">Billing</Link>
+            </Button>
             <span className="hidden text-xs text-muted-foreground sm:inline">{user.email}</span>
             <Button variant="ghost" size="sm" onClick={() => signOut()}>
               Sign out

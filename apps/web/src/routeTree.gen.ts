@@ -17,6 +17,7 @@ import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppTeamRouteImport } from './routes/app.team'
 import { Route as AppOnboardingRouteImport } from './routes/app.onboarding'
 import { Route as AppInstallRouteImport } from './routes/app.install'
+import { Route as AppBillingRouteImport } from './routes/app.billing'
 
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
@@ -58,12 +59,18 @@ const AppInstallRoute = AppInstallRouteImport.update({
   path: '/install',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/callback': typeof CallbackRoute
   '/login': typeof LoginRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/install': typeof AppInstallRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/team': typeof AppTeamRoute
@@ -73,6 +80,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/callback': typeof CallbackRoute
   '/login': typeof LoginRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/install': typeof AppInstallRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/team': typeof AppTeamRoute
@@ -84,6 +92,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/callback': typeof CallbackRoute
   '/login': typeof LoginRoute
+  '/app/billing': typeof AppBillingRoute
   '/app/install': typeof AppInstallRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/team': typeof AppTeamRoute
@@ -96,6 +105,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/callback'
     | '/login'
+    | '/app/billing'
     | '/app/install'
     | '/app/onboarding'
     | '/app/team'
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
     | '/'
     | '/callback'
     | '/login'
+    | '/app/billing'
     | '/app/install'
     | '/app/onboarding'
     | '/app/team'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/callback'
     | '/login'
+    | '/app/billing'
     | '/app/install'
     | '/app/onboarding'
     | '/app/team'
@@ -186,10 +198,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInstallRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/billing': {
+      id: '/app/billing'
+      path: '/billing'
+      fullPath: '/app/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
+  AppBillingRoute: typeof AppBillingRoute
   AppInstallRoute: typeof AppInstallRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppTeamRoute: typeof AppTeamRoute
@@ -197,6 +217,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppBillingRoute: AppBillingRoute,
   AppInstallRoute: AppInstallRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppTeamRoute: AppTeamRoute,
