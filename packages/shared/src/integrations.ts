@@ -7,6 +7,8 @@ export type IntegrationId =
   | "mongodb"
   | "sentry"
   | "railway"
+  | "supabase"
+  | "datadog"
   | "gcp-logging";
 
 export type IntegrationHeader = {
@@ -43,9 +45,9 @@ export type IntegrationCatalogItem = {
 export const integrationCatalog: IntegrationCatalogItem[] = [
   {
     id: "postgres",
-    name: "Postgres",
+    name: "PostgreSQL",
     shortName: "PG",
-    description: "Read-only SQL access for app data, analytics, and operational debugging.",
+    description: "Analyze production queries and inspect schema relationships.",
     accent: "from-sky-500 to-blue-600",
     authOptions: [
       {
@@ -117,10 +119,31 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     ],
   },
   {
+    id: "supabase",
+    name: "Supabase",
+    shortName: "SB",
+    description: "Read production tables and inspect schema relationships.",
+    accent: "from-emerald-500 to-green-600",
+    headers: [
+      {
+        name: "X-Postgres-Url",
+        placeholder: "postgresql://postgres:PASSWORD@db.PROJECT.supabase.co:5432/postgres?sslmode=require",
+        required: true,
+        secret: true,
+        description: "A read-only Supabase Postgres connection string from Project Settings > Database.",
+      },
+    ],
+    setupSteps: [
+      "Open your Supabase project > Project Settings > Database.",
+      "Create a read-only role or use the connection pooler URL.",
+      "Paste it as X-Postgres-Url in your MCP client config.",
+    ],
+  },
+  {
     id: "mysql",
     name: "MySQL",
     shortName: "MY",
-    description: "Safe read-only MySQL queries with automatic statement policy checks.",
+    description: "Run safe read-only queries against production data.",
     accent: "from-orange-500 to-amber-500",
     authOptions: [
       {
@@ -195,7 +218,7 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     id: "redis",
     name: "Redis",
     shortName: "RD",
-    description: "Inspect keys and values through a read-only Redis command allowlist.",
+    description: "Inspect cache behavior and debug production state.",
     accent: "from-red-500 to-rose-600",
     authOptions: [
       {
@@ -268,7 +291,7 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     id: "mongodb",
     name: "MongoDB",
     shortName: "MDB",
-    description: "Read documents and collection metadata with conservative query limits.",
+    description: "Read collections and documents with safe query limits.",
     accent: "from-emerald-500 to-green-600",
     headers: [
       {
@@ -295,7 +318,7 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     id: "convex",
     name: "Convex",
     shortName: "CX",
-    description: "Inspect Convex deployment data and call safe read paths from your project.",
+    description: "Inspect deployment data and call safe read paths.",
     accent: "from-violet-500 to-fuchsia-600",
     headers: [
       {
@@ -322,7 +345,7 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     id: "posthog",
     name: "PostHog",
     shortName: "PH",
-    description: "Run read-only analytics queries and inspect common project resources.",
+    description: "Inspect analytics events and user behavior.",
     accent: "from-yellow-400 to-orange-500",
     headers: [
       {
@@ -355,7 +378,7 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     id: "sentry",
     name: "Sentry",
     shortName: "SE",
-    description: "Inspect orgs, projects, issues, events, releases, and Sentry docs.",
+    description: "Trace production errors and correlate failing requests.",
     accent: "from-purple-500 to-indigo-600",
     headers: [
       {
@@ -384,10 +407,44 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     scopes: ["org:read", "project:read", "team:read", "event:read"],
   },
   {
+    id: "datadog",
+    name: "Datadog",
+    shortName: "DD",
+    description: "Search APM traces, metrics, and host telemetry.",
+    accent: "from-fuchsia-500 to-purple-600",
+    headers: [
+      {
+        name: "X-Datadog-Api-Key",
+        placeholder: "dd_api_...",
+        required: true,
+        secret: true,
+        description: "A Datadog API key with read access.",
+      },
+      {
+        name: "X-Datadog-App-Key",
+        placeholder: "dd_app_...",
+        required: true,
+        secret: true,
+        description: "A Datadog application key scoped to read-only roles.",
+      },
+      {
+        name: "X-Datadog-Site",
+        placeholder: "datadoghq.com",
+        description: "Use datadoghq.eu or your regional site if applicable.",
+      },
+    ],
+    setupSteps: [
+      "Create a read-only Datadog API key in Organization Settings > API Keys.",
+      "Create an application key scoped to read-only roles.",
+      "Paste both into your local MCP client config.",
+    ],
+    scopes: ["logs_read_data", "metrics_read", "apm_read"],
+  },
+  {
     id: "railway",
     name: "Railway",
     shortName: "RW",
-    description: "Inspect Railway projects, services, deployments, logs, variables, domains, and volumes.",
+    description: "Inspect deployments, services, logs, and variables.",
     accent: "from-zinc-700 to-zinc-950",
     authOptions: [
       {
@@ -445,7 +502,7 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     id: "gcp-logging",
     name: "Google Cloud Logging",
     shortName: "GCL",
-    description: "Search GCP logs and inspect Cloud Logging buckets, views, log names, metrics, and resource descriptors.",
+    description: "Search GCP logs and inspect Cloud Logging resources.",
     accent: "from-blue-500 to-cyan-500",
     authOptions: [
       {

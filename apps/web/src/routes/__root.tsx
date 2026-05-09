@@ -28,6 +28,7 @@ function RootLayout() {
   const isAuthenticated = Boolean(user)
   const hideHeader = pathname === '/' || pathname === '/login' || pathname === '/callback'
   const hideHeaderCta = pathname.startsWith('/app')
+  const isAppRoute = pathname.startsWith('/app')
 
   useEffect(() => {
     if (!isPostHogEnabled() || isLoading) return
@@ -95,8 +96,8 @@ function RootLayout() {
   }, [authenticationMethod, featureFlags, impersonator, isLoading, organizationId, permissions, posthog, role, roles, user])
 
   return (
-    <div className="min-h-svh bg-background text-foreground">
-      {!hideHeader ? (
+    <div className={`${isAppRoute ? 'dark' : ''} min-h-svh bg-background text-foreground`}>
+      {!hideHeader && !isAppRoute ? (
         <header className="border-b border-border/70 bg-background/85 backdrop-blur">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
             <Link to="/" className="flex items-center gap-3 font-semibold tracking-tight">

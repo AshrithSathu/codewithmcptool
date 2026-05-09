@@ -1,5 +1,6 @@
-import { Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useAuth } from '@workos-inc/authkit-react'
+import { LogOut } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '#components/ui/button'
 import { useSyncCurrentUser } from '#hooks/use-sync-current-user'
@@ -14,8 +15,8 @@ function AppLayout() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-[calc(100svh-73px)] items-center justify-center px-5">
-        <Button disabled size="lg">Checking session...</Button>
+      <main className="flex min-h-svh items-center justify-center px-5">
+        <p className="text-sm text-muted-foreground">Checking session…</p>
       </main>
     )
   }
@@ -25,18 +26,32 @@ function AppLayout() {
   }
 
   return (
-    <main className="mx-auto grid max-w-5xl gap-6 px-5 py-8">
-      <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium">Signed in</p>
-          <p className="text-sm text-muted-foreground">{user.email}</p>
+    <div className="min-h-svh">
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+          <Link to="/app" className="grid gap-0.5 leading-tight">
+            <span className="font-instrument text-lg text-foreground">Comie.dev</span>
+            <span className="text-[11px] text-muted-foreground">
+              Give your AI full production access!
+            </span>
+          </Link>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-muted-foreground sm:inline">{user.email}</span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Sign out"
+              onClick={() => signOut()}
+            >
+              <LogOut className="size-4" />
+            </Button>
+          </div>
         </div>
-        <Button variant="outline" onClick={() => signOut()}>
-          Sign out
-        </Button>
-      </div>
-      <Outlet />
-    </main>
+      </header>
+      <main className="mx-auto w-full max-w-7xl px-6 py-10">
+        <Outlet />
+      </main>
+    </div>
   )
 }
 
@@ -48,8 +63,8 @@ function RedirectToLogin() {
   }, [navigate])
 
   return (
-    <main className="flex min-h-[calc(100svh-73px)] items-center justify-center px-5">
-      <Button disabled size="lg">Redirecting to login...</Button>
+    <main className="flex min-h-svh items-center justify-center px-5">
+      <p className="text-sm text-muted-foreground">Redirecting to login…</p>
     </main>
   )
 }

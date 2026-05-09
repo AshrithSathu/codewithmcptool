@@ -6,36 +6,67 @@ import {
   integrationCatalog,
   isHeaderRequiredForAuthOption,
   mcpInstallClients,
-  mcpInstallScopes,
   stringifyInstallConfig,
   type IntegrationAuthSelections,
+  type IntegrationCatalogItem,
   type IntegrationId,
   type McpInstallClientId,
-  type McpInstallScopeId,
 } from '@data-mcp/shared'
-import { Check, Copy } from 'lucide-react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Badge } from '#components/ui/badge'
+import { ArrowRight, Check, CheckCircle2, ChevronDown, Copy, Loader2, Lock } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button } from '#components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#components/ui/card'
-import { Checkbox } from '#components/ui/checkbox'
-import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs'
 import { useAnalyticsCapture } from '#lib/analytics'
 import { useCurrentOrg } from '#hooks/use-current-org'
-import { useSetupWizard } from '#hooks/use-setup-wizard'
+import { useSetupWizard, type SetupStep } from '#hooks/use-setup-wizard'
 
 export const Route = createFileRoute('/app/')({
   component: SetupPage,
 })
 
+const TRUST_SIGNALS = [
+  'Read-only by default',
+  'Scoped permissions',
+  'No code modifications',
+] as const
+
+const EXAMPLE_PROMPTS = [
+  'Why are checkout requests timing out?',
+  'Which deploy caused the Redis spike?',
+  'Find the slowest query in Postgres.',
+  'Analyze this Sentry issue.',
+] as const
+
+const PRIMARY_AUTH_HINT: Record<IntegrationId, string> = {
+  postgres: 'Paste a read-only connection URL.',
+  mysql: 'Paste a read-only connection URL.',
+  supabase: 'Paste your Supabase connection string.',
+  redis: 'Paste a read-only Redis URL (rediss:// for TLS).',
+  mongodb: 'Paste a read-only MongoDB URI.',
+  convex: 'Paste a deploy key from your dashboard.',
+  sentry: 'Generate a read-only access token.',
+  posthog: 'Use a personal access token with read scopes.',
+  datadog: 'Generate a read-only API + app key pair.',
+  railway: 'Paste a Railway token with read scope.',
+  'gcp-logging': 'Use a short-lived OAuth access token.',
+}
+
+const CLIENT_ORDER: McpInstallClientId[] = [
+  'claude-code',
+  'cursor',
+  'codex',
+  'opencode',
+  'generic',
+]
+
 function SetupPage() {
   const captureAnalytics = useAnalyticsCapture()
   const [selectedAuthOptions, setSelectedAuthOptions] = useState<IntegrationAuthSelections>({})
   const [selectedInstallClient, setSelectedInstallClient] = useState<McpInstallClientId>('claude-code')
-  const [selectedInstallScope, setSelectedInstallScope] = useState<McpInstallScopeId>('local')
-  const { currentOrg, isLoading } = useCurrentOrg()
+  const [openAdvanced, setOpenAdvanced] = useState<Partial<Record<IntegrationId, boolean>>>({})
+  const [hasCopied, setHasCopied] = useState(false)
+  const { currentOrg } = useCurrentOrg()
   const step = useSetupWizard((state) => state.step)
   const selectedIntegrations = useSetupWizard((state) => state.selectedIntegrations)
   const issuedToken = useSetupWizard((state) => state.issuedToken)
@@ -57,44 +88,33 @@ function SetupPage() {
     api.onboarding.getIntegrationSetups,
     currentOrg ? { orgId: currentOrg._id } : 'skip',
   )
-  const mcpTokens = useQuery(api.mcpTokens.listForOrg, currentOrg ? { orgId: currentOrg._id } : 'skip')
   const saveSelectedIntegrations = useMutation(api.onboarding.saveSelectedIntegrations)
   const issueMcpToken = useAction(api.mcpTokens.issueMcpToken)
-  const persistedIntegrations =
-    integrationSetups?.filter((setup) => setup.selected).map((setup) => setup.integration) ?? []
-  const hasIntegrationChanges =
-    integrationSetups !== undefined && !sameIntegrations(selectedIntegrations, persistedIntegrations)
-  const isIntegrationStateLoading = Boolean(currentOrg) && integrationSetups === undefined
-  const isSelectionHydrated = Boolean(currentOrg && hydratedOrgId === currentOrg._id)
-  const selectedItems = integrationCatalog.filter((integration) =>
-    selectedIntegrations.includes(integration.id),
+
+  const selectedItems = useMemo(
+    () => integrationCatalog.filter((entry) => selectedIntegrations.includes(entry.id)),
+    [selectedIntegrations],
   )
+
   const mcpServerUrl = import.meta.env.VITE_MCP_SERVER_URL ?? 'https://mcp.comie.dev/mcp'
-  const installConfig = stringifyInstallConfig({
-    serverUrl: mcpServerUrl,
-    mcpToken: issuedToken ?? 'mcp_live_GENERATE_A_TOKEN_BELOW',
-    selectedIntegrations,
-    selectedAuthOptions,
-  }, selectedInstallClient)
-  const displayInstallConfig = stringifyInstallConfig({
-    serverUrl: mcpServerUrl,
-    mcpToken: issuedToken ? 'mcp_live_REVEAL_AND_COPY_FROM_MODAL' : 'mcp_live_GENERATE_A_TOKEN_BELOW',
-    selectedIntegrations,
-    selectedAuthOptions,
-  }, selectedInstallClient)
-  const dashboardInstallConfig = stringifyInstallConfig({
-    serverUrl: mcpServerUrl,
-    mcpToken: issuedToken ? 'mcp_live_REVEAL_AND_COPY_FROM_MODAL' : 'mcp_live_REGENERATE_TO_COPY_FULL_TOKEN',
-    selectedIntegrations,
-    selectedAuthOptions,
-  }, selectedInstallClient)
-  const isDashboardLoading = Boolean(
-    currentOrg?.onboardingComplete && (integrationSetups === undefined || mcpTokens === undefined || !isSelectionHydrated),
+  const installConfig = stringifyInstallConfig(
+    {
+      serverUrl: mcpServerUrl,
+      mcpToken: issuedToken ?? 'mcp_live_GENERATE_A_TOKEN_FIRST',
+      selectedIntegrations,
+      selectedAuthOptions,
+    },
+    selectedInstallClient,
   )
-  const shouldShowDashboard = Boolean(
-    currentOrg?.onboardingComplete && integrationSetups !== undefined && mcpTokens !== undefined && mcpTokens.length > 0,
+  const displayInstallConfig = stringifyInstallConfig(
+    {
+      serverUrl: mcpServerUrl,
+      mcpToken: issuedToken ? 'mcp_live_REVEAL_AND_COPY_FROM_MODAL' : 'mcp_live_GENERATE_A_TOKEN_FIRST',
+      selectedIntegrations,
+      selectedAuthOptions,
+    },
+    selectedInstallClient,
   )
-  const activeStep = currentOrg?.onboardingComplete && mcpTokens !== undefined && mcpTokens.length === 0 ? 3 : step
 
   useEffect(() => {
     if (!currentOrg || integrationSetups === undefined) return
@@ -107,31 +127,14 @@ function SetupPage() {
     setHydratedOrgId(currentOrg._id)
   }, [currentOrg, hydratedOrgId, integrationSetups, setHydratedOrgId, setSelectedIntegrations])
 
-  async function handleSaveIntegrations() {
-    if (!currentOrg || selectedIntegrations.length === 0) return
-
-    setIsSavingIntegrations(true)
-    try {
-      await saveSelectedIntegrations({ orgId: currentOrg._id, integrations: selectedIntegrations })
-      setIssuedToken(null)
-      setStep(3)
-      captureAnalytics('integrations saved', {
-        integrations: selectedIntegrations,
-        selected_integration_count: selectedIntegrations.length,
-      })
-    } finally {
-      setIsSavingIntegrations(false)
-    }
-  }
-
-  function handleToggleIntegration(integration: (typeof integrationCatalog)[number]['id']) {
-    const isSelected = selectedIntegrations.includes(integration)
-    toggleIntegration(integration)
+  function handleToggleIntegration(integrationId: IntegrationId) {
+    const isSelected = selectedIntegrations.includes(integrationId)
+    toggleIntegration(integrationId)
     setIssuedToken(null)
     setIsSecretModalOpen(false)
     setIsSecretRevealed(false)
     captureAnalytics('integration toggled', {
-      integration,
+      integration: integrationId,
       selected: !isSelected,
       selected_integration_count: selectedIntegrations.length + (isSelected ? -1 : 1),
     })
@@ -150,13 +153,28 @@ function SetupPage() {
     captureAnalytics('install client selected', { install_client: client })
   }
 
-  function handleSelectInstallScope(scope: McpInstallScopeId) {
-    setSelectedInstallScope(scope)
-    captureAnalytics('install scope selected', { install_scope: scope })
+  function toggleAdvanced(integrationId: IntegrationId) {
+    setOpenAdvanced((current) => ({ ...current, [integrationId]: !current[integrationId] }))
   }
 
-  async function handleIssueToken() {
-    if (!currentOrg || selectedIntegrations.length === 0 || hasIntegrationChanges) return
+  async function handleContinueFromTools() {
+    if (!currentOrg || selectedIntegrations.length === 0) return
+
+    setIsSavingIntegrations(true)
+    try {
+      await saveSelectedIntegrations({ orgId: currentOrg._id, integrations: selectedIntegrations })
+      setStep(2)
+      captureAnalytics('integrations saved', {
+        integrations: selectedIntegrations,
+        selected_integration_count: selectedIntegrations.length,
+      })
+    } finally {
+      setIsSavingIntegrations(false)
+    }
+  }
+
+  async function handleContinueFromAccess() {
+    if (!currentOrg || selectedIntegrations.length === 0) return
 
     setIsIssuingToken(true)
     try {
@@ -167,7 +185,7 @@ function SetupPage() {
       })
       setIssuedToken(result.token)
       setIsSecretRevealed(false)
-      setIsSecretModalOpen(true)
+      setStep(3)
       captureAnalytics('mcp token issued', {
         enabled_integration_count: selectedIntegrations.length,
         enabled_integrations: selectedIntegrations,
@@ -177,210 +195,27 @@ function SetupPage() {
     }
   }
 
-  if (isDashboardLoading) {
-    return (
-      <section className="grid gap-6">
-        <div className="grid gap-3">
-          <h1 className="text-4xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground">Loading your workspace...</p>
-        </div>
-      </section>
-    )
+  function goToStep(target: SetupStep) {
+    if (target === 1) setStep(1)
+    if (target === 2 && selectedIntegrations.length > 0) setStep(2)
+    if (target === 3 && issuedToken) setStep(3)
   }
 
-  if (shouldShowDashboard) {
-    return (
-      <section className="grid gap-6">
-        <OneTimeSecretDialog
-          installConfig={installConfig}
-          isOpen={isSecretModalOpen && Boolean(issuedToken)}
-          isRevealed={isSecretRevealed}
-          onOpenChange={setIsSecretModalOpen}
-          onRevealChange={setIsSecretRevealed}
-          token={issuedToken}
-        />
-
-        <div className="grid gap-2">
-          <h1 className="text-4xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Manage your Comie workspace, selected providers, and MCP install config.
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardTitle>Workspace</CardTitle>
-              <CardDescription>{currentOrg?.name}</CardDescription>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>{persistedIntegrations.length} providers</CardTitle>
-              <CardDescription>Currently enabled for this workspace.</CardDescription>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>{mcpTokens?.length ?? 0} tokens</CardTitle>
-              <CardDescription>
-                {mcpTokens?.[0] ? `Latest prefix: ${mcpTokens[0].tokenPrefix}` : 'Generate a token to connect.'}
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Selected providers</CardTitle>
-            <CardDescription>These providers are included in your MCP workspace.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            {selectedItems.length > 0 ? (
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {selectedItems.map((integration) => (
-                  <div key={integration.id} className="rounded-xl border bg-muted/30 p-4">
-                    <div className="flex items-center gap-3">
-                      <ProviderLogo integration={integration.id} size="md" />
-                      <div>
-                        <p className="font-medium">{integration.name}</p>
-                        <p className="line-clamp-2 text-sm text-muted-foreground">{integration.description}</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground">
-                No providers selected yet.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Modify integrations</CardTitle>
-            <CardDescription>Add or remove tools. Save changes, then generate a new token.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            {hasIntegrationChanges ? (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">
-                Integration changes are not saved yet. Existing tokens will not include these changes.
-              </div>
-            ) : null}
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              {integrationCatalog.map((integration) => {
-                const checked = selectedIntegrations.includes(integration.id)
-
-                return (
-                  <button
-                    key={integration.id}
-                    type="button"
-                    className="text-left"
-                    onClick={() => handleToggleIntegration(integration.id)}
-                  >
-                    <div
-                      className={`grid gap-3 rounded-xl border bg-background p-4 transition ${
-                        checked ? 'border-primary shadow-sm' : 'hover:border-foreground/30'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <ProviderLogo integration={integration.id} size="sm" />
-                        <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
-                      </div>
-                      <p className="font-medium">{integration.name}</p>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-            <Button
-              className="w-fit"
-              disabled={
-                !currentOrg ||
-                selectedIntegrations.length === 0 ||
-                isIntegrationStateLoading ||
-                isSavingIntegrations ||
-                !hasIntegrationChanges
-              }
-              onClick={handleSaveIntegrations}
-            >
-              {isSavingIntegrations ? 'Saving...' : hasIntegrationChanges ? 'Save changes' : 'Saved'}
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Install config</CardTitle>
-            <CardDescription>
-              Generate a new token when you need the full one-time secret or after provider changes.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <ProviderConfigPanel
-              integrations={selectedItems}
-              onSelectAuthOption={handleSelectAuthOption}
-              selectedAuthOptions={selectedAuthOptions}
-            />
-
-            <div className="rounded-xl border bg-muted/40 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-medium">Workspace token</p>
-                  <p className="text-sm text-muted-foreground">
-                    {issuedToken
-                      ? 'A new one-time token is ready to copy.'
-                      : `Existing token prefix: ${mcpTokens?.[0]?.tokenPrefix ?? 'none'}`}
-                  </p>
-                </div>
-                <Button
-                  disabled={
-                    !currentOrg ||
-                    selectedIntegrations.length === 0 ||
-                    isIntegrationStateLoading ||
-                    hasIntegrationChanges ||
-                    isIssuingToken
-                  }
-                  onClick={handleIssueToken}
-                >
-                  {isIssuingToken ? 'Generating...' : issuedToken ? 'Regenerate token' : 'Generate new token'}
-                </Button>
-              </div>
-              {issuedToken ? (
-                <div className="mt-4 flex flex-col gap-3 rounded-xl border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-muted-foreground">Token generated. Full value is hidden after this session.</p>
-                  <Button variant="outline" size="sm" onClick={() => setIsSecretModalOpen(true)}>
-                    Open one-time secret
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-
-            <InstallConfigOutput
-              canCopy={Boolean(issuedToken)}
-              copyValue={installConfig}
-              displayValue={dashboardInstallConfig}
-              onSelectClient={handleSelectInstallClient}
-              onSelectScope={handleSelectInstallScope}
-              selectedClient={selectedInstallClient}
-              selectedScope={selectedInstallScope}
-            >
-              {!issuedToken ? (
-                <p className="text-sm text-muted-foreground">
-                  Generate a new token to copy a complete install config. Existing full tokens cannot be shown again.
-                </p>
-              ) : null}
-            </InstallConfigOutput>
-          </CardContent>
-        </Card>
-      </section>
-    )
+  async function handleCopyCommand() {
+    if (!issuedToken) return
+    await navigator.clipboard.writeText(installConfig)
+    setHasCopied(true)
+    const installClient = mcpInstallClients.find((entry) => entry.id === selectedInstallClient)
+    captureAnalytics('install config copied', {
+      install_client: selectedInstallClient,
+      install_language: installClient?.language,
+      install_scope: 'local',
+    })
+    setTimeout(() => setHasCopied(false), 1800)
   }
 
   return (
-    <section className="grid gap-6">
+    <section className="grid gap-10">
       <OneTimeSecretDialog
         installConfig={installConfig}
         isOpen={isSecretModalOpen && Boolean(issuedToken)}
@@ -390,439 +225,708 @@ function SetupPage() {
         token={issuedToken}
       />
 
-      <div className="grid gap-3">
-        <h1 className="text-4xl font-semibold tracking-tight">Setup</h1>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <StepPill
-            active={activeStep === 1}
-            done={Boolean(currentOrg)}
-            label="Step 1"
-            onClick={() => setStep(1)}
-            title="Workspace"
-          />
-          <StepPill
-            active={activeStep === 2}
-            disabled={!currentOrg}
-            done={selectedIntegrations.length > 0}
-            label="Step 2"
-            onClick={() => setStep(2)}
-            title="Tools"
-          />
-          <StepPill
-            active={activeStep === 3}
-            disabled={!currentOrg || selectedIntegrations.length === 0}
-            done={Boolean(issuedToken)}
-            label="Step 3"
-            onClick={() => setStep(3)}
-            title="Install"
-          />
-        </div>
-      </div>
+      <Stepper
+        currentStep={step}
+        canEnterStep2={selectedIntegrations.length > 0}
+        canEnterStep3={Boolean(issuedToken)}
+        onSelect={goToStep}
+      />
 
-      {activeStep === 1 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Step 1: Workspace</CardTitle>
-            <CardDescription>Your default workspace is created automatically when you sign in.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            {currentOrg ? (
-              <div className="rounded-xl border bg-muted/40 px-4 py-3">
-                <p className="font-medium">{currentOrg.name}</p>
-                <p className="text-sm text-muted-foreground">Workspace ready.</p>
-              </div>
-            ) : (
-              <div className="rounded-xl border bg-muted/40 px-4 py-3">
-                <p className="font-medium">Preparing workspace...</p>
-                <p className="text-sm text-muted-foreground">This should only take a moment after login.</p>
-              </div>
-            )}
-            <Button className="w-fit" disabled={isLoading || !currentOrg} onClick={() => setStep(2)}>
-              Continue
-            </Button>
-          </CardContent>
-        </Card>
+      {step === 1 ? (
+        <StepSelectTools
+          selectedIntegrations={selectedIntegrations}
+          onToggle={handleToggleIntegration}
+          onContinue={handleContinueFromTools}
+          isSaving={isSavingIntegrations}
+        />
       ) : null}
 
-      {activeStep === 2 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Step 2: Choose tools</CardTitle>
-            <CardDescription>Select what your AI client should be able to use.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5">
-            {!currentOrg ? (
-              <div className="rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground">
-                Create a workspace in Step 1 first.
-              </div>
-            ) : null}
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {integrationCatalog.map((integration) => {
-                const checked = selectedIntegrations.includes(integration.id)
-
-                return (
-                  <button
-                    key={integration.id}
-                    type="button"
-                    className="text-left"
-                    onClick={() => handleToggleIntegration(integration.id)}
-                  >
-                    <Card className={checked ? 'border-primary shadow-sm' : 'hover:border-foreground/30'}>
-                      <CardHeader>
-                        <div className="flex items-start justify-between gap-4">
-                          <ProviderLogo integration={integration.id} size="lg" />
-                          <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
-                        </div>
-                        <CardTitle>{integration.name}</CardTitle>
-                        <CardDescription>{integration.description}</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        {checked ? (
-                          <p className="inline-flex items-center gap-2 text-sm text-primary">
-                            <Check className="size-4" /> Selected
-                          </p>
-                        ) : null}
-                      </CardContent>
-                    </Card>
-                  </button>
-                )
-              })}
-            </div>
-            <ProviderConfigPanel
-              integrations={selectedItems}
-              onSelectAuthOption={handleSelectAuthOption}
-              selectedAuthOptions={selectedAuthOptions}
-            />
-            <Button
-              className="w-fit"
-              disabled={!currentOrg || selectedIntegrations.length === 0 || isSavingIntegrations}
-              onClick={handleSaveIntegrations}
-            >
-              {isSavingIntegrations ? 'Saving...' : 'Save and continue'}
-            </Button>
-          </CardContent>
-        </Card>
+      {step === 2 ? (
+        <StepGenerateAccess
+          selectedItems={selectedItems}
+          selectedAuthOptions={selectedAuthOptions}
+          openAdvanced={openAdvanced}
+          onToggleAdvanced={toggleAdvanced}
+          onSelectAuthOption={handleSelectAuthOption}
+          onBack={() => setStep(1)}
+          onContinue={handleContinueFromAccess}
+          isIssuing={isIssuingToken}
+        />
       ) : null}
 
-      {activeStep === 3 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Step 3: Generate install config</CardTitle>
-            <CardDescription>Copy this into your AI client, then fill private keys locally.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5">
-            {selectedItems.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {selectedItems.map((integration) => (
-                  <Badge key={integration.id} variant="secondary">{integration.name}</Badge>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground">
-                Choose at least one tool in Step 2 first.
-              </div>
-            )}
-
-            <ProviderConfigPanel
-              integrations={selectedItems}
-              onSelectAuthOption={handleSelectAuthOption}
-              selectedAuthOptions={selectedAuthOptions}
-            />
-
-            <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="font-medium">Modify integrations</p>
-                  <p className="text-sm text-muted-foreground">
-                    Add or remove tools anytime. Save changes before generating a new token.
-                  </p>
-                  {hasIntegrationChanges ? (
-                    <p className="mt-2 text-sm text-amber-600">
-                      Integration changes are not saved yet. Existing tokens will not include these changes.
-                    </p>
-                  ) : null}
-                </div>
-                <Button
-                  className="w-fit"
-                  disabled={
-                    !currentOrg ||
-                    selectedIntegrations.length === 0 ||
-                    isIntegrationStateLoading ||
-                    isSavingIntegrations ||
-                    !hasIntegrationChanges
-                  }
-                  onClick={handleSaveIntegrations}
-                >
-                  {isSavingIntegrations ? 'Saving...' : hasIntegrationChanges ? 'Save changes' : 'Saved'}
-                </Button>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                {integrationCatalog.map((integration) => {
-                  const checked = selectedIntegrations.includes(integration.id)
-
-                  return (
-                    <button
-                      key={integration.id}
-                      type="button"
-                      className="text-left"
-                      onClick={() => handleToggleIntegration(integration.id)}
-                    >
-                      <div
-                        className={`grid gap-3 rounded-xl border bg-background p-4 transition ${
-                          checked ? 'border-primary shadow-sm' : 'hover:border-foreground/30'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <ProviderLogo integration={integration.id} size="sm" />
-                          <Checkbox checked={checked} aria-label={`Select ${integration.name}`} />
-                        </div>
-                        <p className="font-medium">{integration.name}</p>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            <div className="rounded-xl border bg-muted/40 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-medium">Workspace token</p>
-                  <p className="text-sm text-muted-foreground">
-                    The full token is shown once. Generate a new one if you lose it.
-                  </p>
-                  {mcpTokens && mcpTokens.length > 0 && !issuedToken ? (
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      Existing token prefix: {mcpTokens[0]?.tokenPrefix}
-                    </p>
-                  ) : null}
-                </div>
-                <Button
-                  disabled={
-                    !currentOrg ||
-                    selectedIntegrations.length === 0 ||
-                    isIntegrationStateLoading ||
-                    hasIntegrationChanges ||
-                    isIssuingToken
-                  }
-                  onClick={handleIssueToken}
-                >
-                  {isIssuingToken ? 'Generating...' : issuedToken ? 'Regenerate token' : 'Generate token'}
-                </Button>
-              </div>
-              {issuedToken ? (
-                <div className="mt-4 flex flex-col gap-3 rounded-xl border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-muted-foreground">Token generated. Full value is hidden after this session.</p>
-                  <Button variant="outline" size="sm" onClick={() => setIsSecretModalOpen(true)}>
-                    Open one-time secret
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-
-            <InstallConfigOutput
-              canCopy={Boolean(issuedToken)}
-              copyValue={installConfig}
-              displayValue={displayInstallConfig}
-              onSelectClient={handleSelectInstallClient}
-              onSelectScope={handleSelectInstallScope}
-              selectedClient={selectedInstallClient}
-              selectedScope={selectedInstallScope}
-            />
-          </CardContent>
-        </Card>
+      {step === 3 ? (
+        <StepInstall
+          selectedItems={selectedItems}
+          selectedClient={selectedInstallClient}
+          onSelectClient={handleSelectInstallClient}
+          installConfigDisplay={displayInstallConfig}
+          onCopy={handleCopyCommand}
+          hasCopied={hasCopied}
+          canCopy={Boolean(issuedToken)}
+          issuedToken={issuedToken}
+          onOpenSecretModal={() => setIsSecretModalOpen(true)}
+          onBack={() => setStep(2)}
+        />
       ) : null}
     </section>
   )
 }
 
-function InstallConfigOutput({
-  canCopy,
-  children,
-  copyValue,
-  displayValue,
-  onSelectClient,
-  onSelectScope,
-  selectedClient,
-  selectedScope,
+function Stepper({
+  currentStep,
+  canEnterStep2,
+  canEnterStep3,
+  onSelect,
 }: {
-  canCopy: boolean
-  children?: ReactNode
-  copyValue: string
-  displayValue: string
-  onSelectClient: (client: McpInstallClientId) => void
-  onSelectScope: (scope: McpInstallScopeId) => void
-  selectedClient: McpInstallClientId
-  selectedScope: McpInstallScopeId
+  currentStep: SetupStep
+  canEnterStep2: boolean
+  canEnterStep3: boolean
+  onSelect: (step: SetupStep) => void
 }) {
-  const captureAnalytics = useAnalyticsCapture()
-  const selectedClientInfo = mcpInstallClients.find((client) => client.id === selectedClient) ?? mcpInstallClients[0]
-  const selectedScopeInfo = mcpInstallScopes.find((scope) => scope.id === selectedScope) ?? mcpInstallScopes[0]
-  const installLabel = `Install ${selectedClientInfo.language.toUpperCase()}`
+  const items: Array<{
+    id: SetupStep
+    label: string
+    description: string
+    enabled: boolean
+    lockedReason?: string
+  }> = [
+    { id: 1, label: 'Select tools', description: 'Pick your stack', enabled: true },
+    {
+      id: 2,
+      label: 'Generate access',
+      description: 'Create read-only tokens',
+      enabled: canEnterStep2,
+      lockedReason: 'Select tools first',
+    },
+    {
+      id: 3,
+      label: 'Install',
+      description: 'Drop into your AI',
+      enabled: canEnterStep3,
+      lockedReason: 'Generate access',
+    },
+  ]
 
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
-        <div className="grid gap-2">
-          <p className="font-medium">AI client</p>
-          <Tabs value={selectedClient} onValueChange={(value) => onSelectClient(value as McpInstallClientId)}>
-            <TabsList className="grid w-full grid-cols-2 gap-1 p-1 group-data-horizontal/tabs:h-auto md:grid-cols-4">
-              {mcpInstallClients.map((client) => (
-                <TabsTrigger key={client.id} value={client.id} className="h-auto min-h-10 px-3 py-2 data-active:shadow-none">
-                  {client.name}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
+    <nav
+      aria-label="Onboarding progress"
+      className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
+    >
+      {items.map((item, index) => {
+        const active = currentStep === item.id
+        const passed = currentStep > item.id
+        const locked = !item.enabled
+        return (
+          <div key={item.id} className="contents">
+            <button
+              type="button"
+              aria-disabled={locked}
+              onClick={() => {
+                if (!locked) onSelect(item.id)
+              }}
+              className={`group relative flex w-full items-center gap-4 rounded-2xl border px-5 py-4 text-left transition ${
+                active
+                  ? 'border-foreground/50 bg-foreground/[0.04] shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_10px_30px_-18px_rgba(255,255,255,0.18)]'
+                  : passed
+                    ? 'border-border/70 bg-card/40 text-foreground hover:border-foreground/30'
+                    : 'border-border/50 bg-card/20 text-muted-foreground/80 hover:border-foreground/20'
+              } ${locked ? 'cursor-help opacity-60' : 'cursor-pointer'}`}
+            >
+              <span
+                className={`flex size-10 shrink-0 items-center justify-center rounded-full border text-sm font-medium tabular-nums ${
+                  active
+                    ? 'border-foreground/60 bg-foreground text-background'
+                    : passed
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-border/70 text-muted-foreground'
+                }`}
+              >
+                {passed ? <Check className="size-4" /> : item.id}
+              </span>
+              <span className="grid gap-0.5">
+                <span
+                  className={`text-[10px] uppercase tracking-[0.18em] ${
+                    active ? 'text-foreground/80' : 'text-muted-foreground'
+                  }`}
+                >
+                  Step {item.id}
+                </span>
+                <span className="text-base font-medium tracking-tight text-foreground">
+                  {item.label}
+                </span>
+                <span className="text-[11px] text-muted-foreground">{item.description}</span>
+              </span>
 
-        <div className="grid gap-2">
-          <p className="font-medium">Install scope</p>
-          <Tabs value={selectedScope} onValueChange={(value) => onSelectScope(value as McpInstallScopeId)}>
-            <TabsList className="grid w-full grid-cols-2 gap-1 p-1 group-data-horizontal/tabs:h-auto sm:w-fit sm:min-w-80">
-              {mcpInstallScopes.map((scope) => (
-                <TabsTrigger key={scope.id} value={scope.id} className="h-auto min-h-10 px-3 py-2 data-active:shadow-none">
-                  {scope.name}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          <div className="rounded-xl border bg-background p-3">
-            <p className="text-sm font-medium">{selectedClientInfo.scopePaths[selectedScope]}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{selectedScopeInfo.description}</p>
-            {selectedScope === 'project' ? (
-              <p className="mt-2 text-xs text-amber-700">
-                Project-scoped files can be committed. Do not commit this config with real tokens or customer secrets; replace them with env references or placeholders first.
-              </p>
+              {locked && item.lockedReason ? (
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute -top-2 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-border/70 bg-card px-2.5 py-1.5 text-[11px] font-medium text-foreground opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                >
+                  {item.lockedReason}
+                </span>
+              ) : null}
+            </button>
+            {index < items.length - 1 ? (
+              <span
+                className="hidden items-center justify-center sm:flex"
+                aria-hidden
+              >
+                <span className="h-px w-6 bg-border/50" />
+              </span>
             ) : null}
           </div>
-        </div>
+        )
+      })}
+    </nav>
+  )
+}
+
+function StepSelectTools({
+  selectedIntegrations,
+  onToggle,
+  onContinue,
+  isSaving,
+}: {
+  selectedIntegrations: IntegrationId[]
+  onToggle: (id: IntegrationId) => void
+  onContinue: () => void
+  isSaving: boolean
+}) {
+  const canContinue = selectedIntegrations.length > 0
+
+  return (
+    <div className="grid gap-6">
+      <header className="grid gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Select your stack</h1>
+        <p className="text-sm text-muted-foreground">
+          Choose the tools your AI should understand.
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {integrationCatalog.map((integration) => {
+          const checked = selectedIntegrations.includes(integration.id)
+
+          return (
+            <button
+              key={integration.id}
+              type="button"
+              aria-pressed={checked}
+              onClick={() => onToggle(integration.id)}
+              className={`group relative flex flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-all ${
+                checked
+                  ? 'border-foreground/40 shadow-[0_0_0_1px_rgba(255,255,255,0.06),0_8px_30px_-12px_rgba(255,255,255,0.12)]'
+                  : 'border-border/60 hover:border-foreground/30 hover:bg-card/80'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <ProviderLogo integration={integration.id} size="md" />
+                <span
+                  className={`flex size-5 shrink-0 items-center justify-center rounded-full border transition ${
+                    checked
+                      ? 'border-foreground/60 bg-foreground text-background'
+                      : 'border-border/70 bg-transparent'
+                  }`}
+                >
+                  {checked ? <Check className="size-3" /> : null}
+                </span>
+              </div>
+              <div className="grid gap-1">
+                <p className="text-sm font-medium">{integration.name}</p>
+                <p className="line-clamp-2 text-xs text-muted-foreground">
+                  {integration.description}
+                </p>
+              </div>
+            </button>
+          )
+        })}
       </div>
 
-      <div className="grid gap-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-medium">{installLabel}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{selectedClientInfo.description}</p>
-          </div>
-          <Button
-            disabled={!canCopy}
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void navigator.clipboard.writeText(copyValue)
-              captureAnalytics('install config copied', {
-                install_client: selectedClient,
-                install_language: selectedClientInfo.language,
-                install_scope: selectedScope,
-              })
-            }}
-          >
-            <Copy className="size-4" /> Copy
-          </Button>
-        </div>
-        {children}
-        <pre className="overflow-x-auto rounded-2xl bg-zinc-950 p-5 text-sm text-zinc-100">
-          <code>{displayValue}</code>
-        </pre>
+      <TrustRow />
+
+      <div className="flex items-center justify-end pt-2">
+        <Button disabled={!canContinue || isSaving} onClick={onContinue} size="lg">
+          {isSaving ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Saving…
+            </>
+          ) : (
+            <>
+              Continue <ArrowRight className="size-4" />
+            </>
+          )}
+        </Button>
       </div>
     </div>
   )
 }
 
-function ProviderConfigPanel({
-  integrations,
-  onSelectAuthOption,
-  selectedAuthOptions,
-}: {
-  integrations: Array<(typeof integrationCatalog)[number]>
-  onSelectAuthOption: (integrationId: IntegrationId, authOptionId: string) => void
-  selectedAuthOptions: IntegrationAuthSelections
-}) {
-  if (integrations.length === 0) return null
-
+function TrustRow() {
   return (
-    <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
-      <div className="grid gap-1">
-        <p className="font-medium">Provider connection options</p>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-foreground">
+      {TRUST_SIGNALS.map((label) => (
+        <span key={label} className="inline-flex items-center gap-1.5">
+          <Check className="size-3 text-foreground" />
+          {label}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function StepGenerateAccess({
+  selectedItems,
+  selectedAuthOptions,
+  openAdvanced,
+  onToggleAdvanced,
+  onSelectAuthOption,
+  onBack,
+  onContinue,
+  isIssuing,
+}: {
+  selectedItems: IntegrationCatalogItem[]
+  selectedAuthOptions: IntegrationAuthSelections
+  openAdvanced: Partial<Record<IntegrationId, boolean>>
+  onToggleAdvanced: (id: IntegrationId) => void
+  onSelectAuthOption: (id: IntegrationId, authOptionId: string) => void
+  onBack: () => void
+  onContinue: () => void
+  isIssuing: boolean
+}) {
+  return (
+    <div className="grid gap-6">
+      <header className="grid gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Generate read-only access</h1>
         <p className="text-sm text-muted-foreground">
-          Choose one auth method where there are alternatives. Required headers must be filled; optional headers can be edited or removed from the final config.
+          Create scoped tokens for your selected providers.
         </p>
-      </div>
+      </header>
 
-      <div className="grid gap-4">
-        {integrations.map((integration) => {
-          const selectedAuthOptionId = getSelectedAuthOptionId(integration, selectedAuthOptions)
-          const visibleHeaders = getHeadersForAuthOption(integration, selectedAuthOptionId)
+      {selectedItems.length === 0 ? (
+        <div className="rounded-xl border border-border/60 bg-card/40 p-6 text-sm text-muted-foreground">
+          Pick at least one tool first.
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {selectedItems.map((integration) => (
+            <AccessCard
+              key={integration.id}
+              integration={integration}
+              selectedAuthOptionId={getSelectedAuthOptionId(integration, selectedAuthOptions)}
+              isAdvancedOpen={Boolean(openAdvanced[integration.id])}
+              onToggleAdvanced={() => onToggleAdvanced(integration.id)}
+              onSelectAuthOption={(optionId) => onSelectAuthOption(integration.id, optionId)}
+            />
+          ))}
+        </div>
+      )}
 
-          return (
-            <div key={integration.id} className="grid gap-4 rounded-xl border bg-background p-4">
-              <div className="flex items-start gap-3">
-                <ProviderLogo integration={integration.id} size="sm" />
-                <div className="grid gap-1">
-                  <p className="font-medium">{integration.name}</p>
-                  <p className="text-sm text-muted-foreground">{integration.description}</p>
-                </div>
-              </div>
-
-              {integration.authOptions?.length ? (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {integration.authOptions.map((option) => {
-                    const selected = option.id === selectedAuthOptionId
-
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        className={`rounded-xl border p-3 text-left transition ${
-                          selected ? 'border-primary bg-primary/5 shadow-sm' : 'hover:border-foreground/30'
-                        }`}
-                        onClick={() => onSelectAuthOption(integration.id, option.id)}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-medium">{option.name}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">{option.description}</p>
-                          </div>
-                          {selected ? <Check className="mt-0.5 size-4 shrink-0 text-primary" /> : null}
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="rounded-xl border bg-muted/20 p-3 text-sm text-muted-foreground">
-                  One configuration method is available for this provider.
-                </div>
-              )}
-
-              <div className="grid gap-2">
-                <p className="text-sm font-medium">Headers in the generated config</p>
-                <div className="grid gap-2">
-                  {visibleHeaders.map((header) => {
-                    const required = isHeaderRequiredForAuthOption(header, selectedAuthOptionId)
-
-                    return (
-                      <div key={header.name} className="rounded-lg border bg-muted/20 p-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <code className="rounded bg-background px-2 py-1 text-xs">{header.name}</code>
-                          <Badge variant={required ? 'default' : 'outline'}>
-                            {required ? 'Required' : 'Optional'}
-                          </Badge>
-                          {header.secret ? <Badge variant="secondary">Secret</Badge> : null}
-                        </div>
-                        <p className="mt-2 text-xs text-muted-foreground">{header.description}</p>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-          )
-        })}
+      <div className="flex items-center justify-between border-t border-border/60 pt-5">
+        <Button variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        <Button
+          size="lg"
+          disabled={selectedItems.length === 0 || isIssuing}
+          onClick={onContinue}
+        >
+          {isIssuing ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Issuing token…
+            </>
+          ) : (
+            <>
+              Generate token <ArrowRight className="size-4" />
+            </>
+          )}
+        </Button>
       </div>
     </div>
   )
+}
+
+function AccessCard({
+  integration,
+  selectedAuthOptionId,
+  isAdvancedOpen,
+  onToggleAdvanced,
+  onSelectAuthOption,
+}: {
+  integration: IntegrationCatalogItem
+  selectedAuthOptionId: string | undefined
+  isAdvancedOpen: boolean
+  onToggleAdvanced: () => void
+  onSelectAuthOption: (authOptionId: string) => void
+}) {
+  const visibleHeaders = getHeadersForAuthOption(integration, selectedAuthOptionId)
+  const requiredHeaders = visibleHeaders.filter((header) =>
+    isHeaderRequiredForAuthOption(header, selectedAuthOptionId),
+  )
+  const advancedHeaders = visibleHeaders.filter(
+    (header) => !isHeaderRequiredForAuthOption(header, selectedAuthOptionId),
+  )
+  const hasAuthOptions = (integration.authOptions?.length ?? 0) > 1
+  const showAdvancedToggle = advancedHeaders.length > 0 || hasAuthOptions
+
+  return (
+    <div className="rounded-xl border border-border/60 bg-card/40 p-5">
+      <div className="flex items-start gap-4">
+        <ProviderLogo integration={integration.id} size="sm" />
+        <div className="flex-1 grid gap-1">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium">{integration.name}</p>
+            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+              <Lock className="size-3" /> Read-only
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">{PRIMARY_AUTH_HINT[integration.id]}</p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-2">
+        {requiredHeaders.length > 0 ? (
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+            Required headers
+          </p>
+        ) : null}
+        <div className="grid gap-1.5">
+          {requiredHeaders.map((header) => (
+            <div
+              key={header.name}
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-background/60 px-3 py-2"
+            >
+              <code className="font-mono text-[12px] font-medium text-foreground">{header.name}</code>
+              {header.secret ? (
+                <span className="rounded-md border border-border/50 px-1.5 py-px text-[10px] uppercase tracking-wider text-muted-foreground">
+                  secret
+                </span>
+              ) : null}
+              <span className="ml-auto text-[10px] text-muted-foreground">
+                pasted locally
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {showAdvancedToggle ? (
+        <div className="mt-4 border-t border-border/50 pt-4">
+          <button
+            type="button"
+            onClick={onToggleAdvanced}
+            aria-expanded={isAdvancedOpen}
+            className="flex w-full items-center justify-between text-xs text-muted-foreground transition hover:text-foreground"
+          >
+            <span>Advanced settings</span>
+            <ChevronDown
+              className={`size-3.5 transition-transform ${isAdvancedOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {isAdvancedOpen ? (
+            <div className="mt-4 grid gap-4">
+              {hasAuthOptions ? (
+                <div className="grid gap-2">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                    Auth method
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {integration.authOptions?.map((option) => {
+                      const selected = option.id === selectedAuthOptionId
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => onSelectAuthOption(option.id)}
+                          className={`rounded-lg border px-3 py-2 text-left transition ${
+                            selected
+                              ? 'border-foreground/40 bg-foreground/5'
+                              : 'border-border/50 hover:border-foreground/30'
+                          }`}
+                        >
+                          <p className="text-xs font-medium">{option.name}</p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {option.description}
+                          </p>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {advancedHeaders.length > 0 ? (
+                <div className="grid gap-2">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                    Optional headers
+                  </p>
+                  <div className="grid gap-1.5">
+                    {advancedHeaders.map((header) => (
+                      <div
+                        key={header.name}
+                        className="rounded-lg border border-border/50 bg-background/60 px-3 py-2"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <code className="font-mono text-[11px] text-foreground/80">
+                            {header.name}
+                          </code>
+                          {header.secret ? (
+                            <span className="rounded-md border border-border/50 px-1.5 py-px text-[10px] uppercase tracking-wider text-muted-foreground">
+                              secret
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {header.description}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function StepInstall({
+  selectedItems,
+  selectedClient,
+  onSelectClient,
+  installConfigDisplay,
+  onCopy,
+  hasCopied,
+  canCopy,
+  issuedToken,
+  onOpenSecretModal,
+  onBack,
+}: {
+  selectedItems: IntegrationCatalogItem[]
+  selectedClient: McpInstallClientId
+  onSelectClient: (client: McpInstallClientId) => void
+  installConfigDisplay: string
+  onCopy: () => void
+  hasCopied: boolean
+  canCopy: boolean
+  issuedToken: string | null
+  onOpenSecretModal: () => void
+  onBack: () => void
+}) {
+  const clients = CLIENT_ORDER.map((id) => mcpInstallClients.find((entry) => entry.id === id)).filter(
+    (entry): entry is (typeof mcpInstallClients)[number] => Boolean(entry),
+  )
+  const selectedClientInfo = clients.find((entry) => entry.id === selectedClient) ?? clients[0]
+
+  return (
+    <div className="grid gap-6">
+      <header className="grid gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Choose your AI environment</h1>
+        <p className="text-sm text-muted-foreground">
+          One install. Works across your AI workflow.
+        </p>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {clients.map((client) => {
+          const selected = client.id === selectedClient
+          return (
+            <button
+              key={client.id}
+              type="button"
+              onClick={() => onSelectClient(client.id)}
+              className={`flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition ${
+                selected
+                  ? 'border-foreground/40 bg-foreground/5'
+                  : 'border-border/60 hover:border-foreground/30 hover:bg-card/60'
+              }`}
+            >
+              <ClientGlyph client={client.id} />
+              <p className="text-sm font-medium">{client.name}</p>
+              <p className="text-[11px] text-muted-foreground">{client.language.toUpperCase()}</p>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="grid gap-3">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Install globally</h2>
+            <p className="text-xs text-muted-foreground">
+              {selectedClientInfo.scopePaths.local}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!canCopy}
+            onClick={onCopy}
+          >
+            {hasCopied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {hasCopied ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+
+        <TerminalBlock content={installConfigDisplay} language={selectedClientInfo.language} />
+
+        <p className="flex flex-wrap items-center gap-2 text-base text-foreground">
+          Replace the
+          <span className="inline-flex items-center rounded-[3px] bg-amber-100 px-1 py-px font-mono text-[12px] text-amber-900 underline decoration-amber-500/70 decoration-dotted underline-offset-[3px]">
+            highlighted
+          </span>
+          values locally, then paste into your terminal or config file.
+        </p>
+      </div>
+
+      {issuedToken ? (
+        <div className="flex flex-col gap-3 rounded-xl border border-border/60 bg-card/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">Token ready</p>
+            <p className="text-xs text-muted-foreground">
+              The full token is shown once. Reveal it now and store it locally.
+            </p>
+          </div>
+          <Button variant="outline" onClick={onOpenSecretModal}>
+            Reveal token
+          </Button>
+        </div>
+      ) : null}
+
+      <PromptSuggestions selectedCount={selectedItems.length} />
+
+      <div className="flex items-center justify-between border-t border-border/60 pt-5">
+        <Button variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        <span className="inline-flex items-center gap-2 text-base text-foreground">
+          <CheckCircle2 className="size-5 text-emerald-500" aria-hidden />
+          Done. Drop into your terminal whenever you’re ready.
+        </span>
+      </div>
+    </div>
+  )
+}
+
+const PLACEHOLDER_REGEX =
+  /(mcp_live_[A-Z_]+|ya29\.\.\.|[a-z][a-z0-9_]*_\.\.\.|\.\.\.|\bbase64-service-account-json\b|\bmy-gcp-project\b|\b(?:project|environment|service)-(?:token|id)\b|\byour-[a-z0-9][a-z0-9-]*(?:[.-][a-z0-9-]+)*(?:\|\.\.\.)?|\b(?:PASSWORD|HOST|DB|PROJECT)\b|\breadonly_user\b|\bcluster\.mongodb\.net\b|\b(?:db|redis)\.example\.com\b)/g
+
+function highlightLine(line: string): ReactNode[] {
+  const parts: ReactNode[] = []
+  let lastIndex = 0
+  let key = 0
+
+  for (const match of line.matchAll(PLACEHOLDER_REGEX)) {
+    const start = match.index ?? 0
+    if (start > lastIndex) {
+      parts.push(<Fragment key={key++}>{line.slice(lastIndex, start)}</Fragment>)
+    }
+    parts.push(
+      <mark
+        key={key++}
+        className="rounded-[3px] bg-amber-100 px-0.5 text-amber-900 underline decoration-amber-500/70 decoration-dotted underline-offset-[3px]"
+      >
+        {match[0]}
+      </mark>,
+    )
+    lastIndex = start + match[0].length
+  }
+  if (lastIndex < line.length) {
+    parts.push(<Fragment key={key}>{line.slice(lastIndex)}</Fragment>)
+  }
+
+  return parts
+}
+
+function TerminalBlock({ content, language }: { content: string; language: 'json' | 'toml' }) {
+  const lines = content.split('\n')
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white text-zinc-900 shadow-[0_1px_0_0_rgba(0,0,0,0.04)]">
+      <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4 py-2">
+        <div className="flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-zinc-300" />
+          <span className="size-2 rounded-full bg-zinc-300" />
+          <span className="size-2 rounded-full bg-zinc-300" />
+        </div>
+        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">{language}</p>
+      </div>
+      <pre className="max-h-[480px] overflow-auto p-5 font-mono text-[12px] leading-relaxed text-zinc-900">
+        <code>
+          {lines.map((line, index) => (
+            <Fragment key={index}>
+              {highlightLine(line)}
+              {index < lines.length - 1 ? '\n' : null}
+            </Fragment>
+          ))}
+          <span className="terminal-cursor inline-block text-zinc-500" aria-hidden />
+        </code>
+      </pre>
+    </div>
+  )
+}
+
+function PromptSuggestions({ selectedCount }: { selectedCount: number }) {
+  if (selectedCount === 0) return null
+
+  return (
+    <div className="grid gap-2 rounded-xl border border-border/60 bg-card/30 p-5">
+      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+        Try asking your AI
+      </p>
+      <ul className="grid gap-1.5">
+        {EXAMPLE_PROMPTS.map((prompt) => (
+          <li
+            key={prompt}
+            className="font-mono text-[12px] text-muted-foreground"
+          >
+            <span className="text-foreground/70">&gt;</span> {prompt}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+const CLIENT_INITIALS: Record<McpInstallClientId, string> = {
+  'claude-code': 'CC',
+  cursor: 'C',
+  codex: 'CX',
+  opencode: 'OC',
+  generic: 'M',
+}
+
+function ClientGlyph({
+  client,
+  size = 'md',
+}: {
+  client: McpInstallClientId
+  size?: 'sm' | 'md'
+}) {
+  const [hasImage, setHasImage] = useState(true)
+  const sizeClass = size === 'sm' ? 'size-4' : 'size-7'
+  const containerClass =
+    size === 'sm'
+      ? 'inline-flex size-4 items-center justify-center'
+      : 'flex size-7 items-center justify-center rounded-md border border-border/60 bg-background/60 font-mono text-[10px] tracking-tight text-foreground/80'
+
+  if (hasImage && client !== 'generic') {
+    return (
+      <span className={containerClass}>
+        <img
+          src={`/clients/${client}.png`}
+          alt=""
+          aria-hidden
+          className={`${sizeClass} object-contain opacity-90`}
+          onError={() => setHasImage(false)}
+        />
+      </span>
+    )
+  }
+
+  return <span className={containerClass}>{CLIENT_INITIALS[client]}</span>
 }
 
 function OneTimeSecretDialog({
@@ -844,30 +948,33 @@ function OneTimeSecretDialog({
 
   if (!token) return null
 
-  const maskedToken = '*'.repeat(Math.min(token.length, 48))
+  const maskedToken = '•'.repeat(Math.min(token.length, 48))
 
   return (
     <DialogPrimitive.Root open={isOpen} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 gap-5 rounded-2xl border bg-background p-6 shadow-2xl">
-          <div className="grid gap-2">
-            <DialogPrimitive.Title className="text-2xl font-semibold tracking-tight">
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" />
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 gap-5 rounded-2xl border border-border/70 bg-card p-6 shadow-2xl">
+          <div className="grid gap-1">
+            <DialogPrimitive.Title className="text-xl font-semibold tracking-tight">
               One-time secret
             </DialogPrimitive.Title>
-            <DialogPrimitive.Description className="text-sm text-muted-foreground">
-              This token is shown once. Copy it now and store it locally. We only keep a hash.
+            <DialogPrimitive.Description className="text-xs text-muted-foreground">
+              Shown once. Copy it now and store it locally — only a hash is kept.
             </DialogPrimitive.Description>
           </div>
 
-          <div className="grid gap-3 rounded-xl border bg-muted/40 p-4">
-            <p className="text-sm font-medium">Workspace token</p>
-            <div className="rounded-lg border bg-background p-3 font-mono text-xs break-all">
+          <div className="grid gap-3 rounded-xl border border-border/60 bg-background/60 p-4">
+            <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+              Workspace token
+            </p>
+            <div className="rounded-lg border border-border/50 bg-card/40 p-3 font-mono text-xs break-all">
               {isRevealed ? token : maskedToken}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
+                size="sm"
                 onClick={() => {
                   onRevealChange(!isRevealed)
                   captureAnalytics(isRevealed ? 'mcp token hidden' : 'mcp token revealed')
@@ -876,28 +983,30 @@ function OneTimeSecretDialog({
                 {isRevealed ? 'Hide' : 'Reveal'}
               </Button>
               <Button
+                size="sm"
                 onClick={() => {
                   void navigator.clipboard.writeText(token)
                   captureAnalytics('mcp token copied')
                 }}
               >
-                <Copy className="size-4" /> Copy token
+                <Copy className="size-3.5" /> Copy token
               </Button>
               <Button
                 variant="outline"
+                size="sm"
                 onClick={() => {
                   void navigator.clipboard.writeText(installConfig)
                   captureAnalytics('one-time install config copied')
                 }}
               >
-                Copy install config
+                Copy full config
               </Button>
             </div>
           </div>
 
           <div className="flex justify-end">
             <DialogPrimitive.Close asChild>
-              <Button variant="outline">Close</Button>
+              <Button variant="ghost">Close</Button>
             </DialogPrimitive.Close>
           </div>
         </DialogPrimitive.Content>
@@ -906,46 +1015,14 @@ function OneTimeSecretDialog({
   )
 }
 
-function StepPill({
-  active,
-  disabled,
-  done,
-  label,
-  onClick,
-  title,
-}: {
-  active: boolean
-  disabled?: boolean
-  done: boolean
-  label: string
-  onClick: () => void
-  title: string
-}) {
-  return (
-    <button
-      type="button"
-      className={`rounded-2xl border p-4 text-left transition ${
-        active ? 'border-primary bg-primary/5' : 'bg-card hover:border-foreground/30 hover:bg-muted/30'
-      } ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <div className="mt-1 flex items-center justify-between gap-3">
-        <p className="font-medium">{title}</p>
-        {done ? <Check className="size-4 text-primary" /> : null}
-      </div>
-    </button>
-  )
-}
-
 function ProviderLogo({ integration, size }: { integration: IntegrationId; size: 'sm' | 'md' | 'lg' }) {
-  const sizeClass = size === 'lg' ? 'size-14 rounded-2xl' : size === 'md' ? 'size-11 rounded-xl' : 'size-10 rounded-xl'
-  const iconSizeClass = size === 'lg' ? 'size-9' : size === 'md' ? 'size-7' : 'size-6'
+  const sizeClass =
+    size === 'lg' ? 'size-12 rounded-xl' : size === 'md' ? 'size-10 rounded-lg' : 'size-8 rounded-lg'
+  const iconSizeClass = size === 'lg' ? 'size-7' : size === 'md' ? 'size-6' : 'size-5'
 
   return (
     <span
-      className={`flex shrink-0 items-center justify-center border border-border/70 bg-white shadow-sm ${sizeClass}`}
+      className={`flex shrink-0 items-center justify-center border border-border/60 bg-white shadow-[0_1px_0_0_rgba(0,0,0,0.04)] ${sizeClass}`}
       title={providerLogoTitles[integration]}
     >
       <ProviderLogoSvg integration={integration} className={iconSizeClass} />
@@ -962,6 +1039,8 @@ const providerLogoTitles = {
   mongodb: 'MongoDB',
   sentry: 'Sentry',
   railway: 'Railway',
+  supabase: 'Supabase',
+  datadog: 'Datadog',
   'gcp-logging': 'Google Cloud Logging',
 } satisfies Record<IntegrationId, string>
 
@@ -1051,12 +1130,31 @@ function ProviderLogoSvg({ className, integration }: { className: string; integr
           <path fill="#EE342F" d="M114.637 61.855C103.89 46.87 87.069 36.668 68.639 36.358c35.625-16.17 79.446 10.047 84.217 48.807.444 3.598-.139 7.267-1.734 10.512-6.656 13.518-18.998 24.002-33.42 27.882 10.567-19.599 9.263-43.544-3.065-61.704Z" />
         </svg>
       )
+    case 'supabase':
+      return (
+        <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 109 113" role="img" aria-label="Supabase logo">
+          <linearGradient id="supabase-a" gradientUnits="userSpaceOnUse" x1="53.974" x2="94.163" y1="54.974" y2="71.829">
+            <stop offset="0" stopColor="#249361" />
+            <stop offset="1" stopColor="#3ECF8E" />
+          </linearGradient>
+          <linearGradient id="supabase-b" gradientUnits="userSpaceOnUse" x1="36.156" x2="54.484" y1="30.578" y2="65.081">
+            <stop offset="0" />
+            <stop offset="1" stopOpacity="0" />
+          </linearGradient>
+          <path fill="url(#supabase-a)" d="M63.708 110.284c-2.86 3.601-8.658 1.628-8.727-2.97l-1.007-67.251h45.22c8.19 0 12.758 9.46 7.665 15.874z" />
+          <path fill="url(#supabase-b)" fillOpacity=".2" d="M63.708 110.284c-2.86 3.601-8.658 1.628-8.727-2.97l-1.007-67.251h45.22c8.19 0 12.758 9.46 7.665 15.874z" />
+          <path fill="#3ECF8E" d="M45.317 2.071c2.86-3.601 8.657-1.628 8.726 2.97l.442 67.251H9.83c-8.19 0-12.759-9.46-7.665-15.875z" />
+        </svg>
+      )
+    case 'datadog':
+      return (
+        <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Datadog logo">
+          <path fill="#632CA6" d="M218.6 173.2 207 165l-12.5 21.2-15.5-4.4-12.6 11.4-1.1 9.3 47.7-9-1.5-7.1 6.6-1.4-13.7 28.5 18.2-2.6 5.2-9 22.8-3.7-19.7-44.9-12.3 19.5z" />
+          <path fill="#632CA6" d="m223.2 121.7 14.2 9.4c.1-3.6.7-7 .9-10.6.4-7-1-8-2.4-10.4-1.5-2.4-9-7.5-13.5-9.5-9.7-4.4-13.5-3.7-18.2-2.4-2.6.7-5.4 1.7-9.6 4.6 1.7 1.5 2.7 2.5 4 5.4 1.4 3.5.4 6.4-1.6 9.4-1.7 3-5.5 5.6-9.5 6.7l16.4 1.6c-2.5 4.5-6 9.6-7.7 11.7-2.6 3.3-15 11-25.7 9.4-10.7-1.6-14.8-7-18.5-13.6 0 0-2.4 5.1-1 6.8 1.4 1.7 4.7 8 9.4 11.4 5.5 4 12.5 4.4 17.7 4.6-9.4 4-21.1 6.8-32 1.8-9-4.1-13.4-13.4-15-21.2-1-2-1.6-3.9-1.5-7.4-9.3 5.7-17.8 11-22.9 9.7l-1.3-2c-.4-.8-.6-1.4-.6-2 0-3.4 13.6-13.7 15.7-23.7 0 0-13.3 2.4-19 0-5.6-2.3-12-13.6-13.5-22.7-1.6-9.6 4.5-23.1 4.5-23.1S33.2 50.3 28.7 53.7c-4.5 3.4-13.5 18.6-13 28.7.5 10 5.4 13.7 7 16-3 1.3-12.2 4.2-15 6.6-2.6 2.4-7.7 7.2-7.4 13.5l3 .8c-1.4 2.6-1.7 4.5-1.7 7.7 0 7 5.5 14.4 8.4 17.8 9.5 11 35.4 19.7 56.2 24.2 23.5 5 53 4 76.4 5.6 8.7.4 17.6 3.4 26.5 6.7l3.6 4.2-2 3.4 33-3.5 12-21.2-15-9c0-15.5 1.7-31.5 5-39.8.7-2 1-3.6 1-5.3.6-.4 4.3-2.4 6.8-3-2-.7-3.7-1.5-3.7-1.5z" />
+          <path fill="#FFF" d="M108.5 156c-1.4 0-2.7-.7-3.4-2.7l-1-3-7.6-2-1 .8.5 5.5-2.5 1.5-1.4-3.7c-2.5 1-5 2-7.7 2-3.4 0-6-1-7.4-3-2.6-3.7-1.7-9 1.6-15.4l1.6 1c-1 4-1.7 9 .7 12.5 1 1.5 2.6 2.5 5 2.5 4 0 8.6-2 14.4-5.5l3.7-2.5c2.6-1.5 4.5-3.6 5.6-6.4l1.5-3.4c-.8 1-2 1.5-3.7 2-2.4 1-5 0-7-2.6L92 130.6c1 0 2 0 3.4-1.5 2.5-2.5 4-5 4-5l-2.4-2.5c-.8-1-1.6-2.4-1.6-4 0-1.4.6-2.4 2-2.4 1 0 2 .5 3 2 1.5 1.5 3 4.4 4.5 5 1 .5 2.4 1 3.4 1l4-2c-1.5-2.4-3.5-3.4-5.6-3.4-1.4 0-2.7.5-3.7 1l-2.4-3 6.5-3.4 1 4c2.4-1 5-2.4 7.4-3l-2.4-3.6 6.5-3 .5 5c2.4 0 4.4 0 6.5.6l-1.4-4.5 7-2-1 5c2.7 1 5.6 2.5 8 5l-3 4c-1.5-1.4-2.5-3-4.4-4l-2.6-1.4c0 8 .6 22.7-3.4 28.7-3 4.4-7.4 7.7-13.6 7.7l-3.7-.6 1.5 5h-1l-1 3.5z" />
+          <path fill="#632CA6" d="M133.6 132c-1 .7-2 .8-3.4.8-1.7 0-3-.5-3.5-1.4l-3-3.7-1.5 5.5h-3l1-3.6c-2 0-4.5 1-7 2.4l3.5 7.7c2 4 6.4 6.6 11.5 6.6 5 0 8-1.5 10-3z" />
+          <path fill="#FFF" d="M62.4 71c-1 0-1.6-.4-2-1l-1.6 1.5-3-1.4 6.6-7c0-1 1.4-3 3.6-3.4l-1.6-2 6.7-3.4-2 4 7.6-3-1 4 6.6 1-1.6 4 8.7 1.4-2.5 4 9.6 1.4-3 4 9 5-3.4 3.4 6 8.6-7 4 5.5 5L102 90l-3 .5L91 84l-3 1L84 92l-2.5-.5-1.5-1.5h-7l-7.5 5.5-2.5-.5z" />
+        </svg>
+      )
   }
-}
-
-function sameIntegrations(left: string[], right: string[]) {
-  if (left.length !== right.length) return false
-
-  const rightSet = new Set(right)
-  return left.every((integration) => rightSet.has(integration))
 }
