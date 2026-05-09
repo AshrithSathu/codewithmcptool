@@ -22,6 +22,7 @@ import { Button } from '#components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#components/ui/card'
 import { Checkbox } from '#components/ui/checkbox'
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs'
+import { useAnalyticsCapture } from '#lib/analytics'
 import { useCurrentOrg } from '#hooks/use-current-org'
 import { useSetupWizard } from '#hooks/use-setup-wizard'
 
@@ -30,6 +31,7 @@ export const Route = createFileRoute('/app/')({
 })
 
 function SetupPage() {
+  const captureAnalytics = useAnalyticsCapture()
   const [selectedAuthOptions, setSelectedAuthOptions] = useState<IntegrationAuthSelections>({})
   const [selectedInstallClient, setSelectedInstallClient] = useState<McpInstallClientId>('claude-code')
   const [selectedInstallScope, setSelectedInstallScope] = useState<McpInstallScopeId>('local')
@@ -113,20 +115,44 @@ function SetupPage() {
       await saveSelectedIntegrations({ orgId: currentOrg._id, integrations: selectedIntegrations })
       setIssuedToken(null)
       setStep(3)
+      captureAnalytics('integrations saved', {
+        integrations: selectedIntegrations,
+        selected_integration_count: selectedIntegrations.length,
+      })
     } finally {
       setIsSavingIntegrations(false)
     }
   }
 
   function handleToggleIntegration(integration: (typeof integrationCatalog)[number]['id']) {
+    const isSelected = selectedIntegrations.includes(integration)
     toggleIntegration(integration)
     setIssuedToken(null)
     setIsSecretModalOpen(false)
     setIsSecretRevealed(false)
+    captureAnalytics('integration toggled', {
+      integration,
+      selected: !isSelected,
+      selected_integration_count: selectedIntegrations.length + (isSelected ? -1 : 1),
+    })
   }
 
   function handleSelectAuthOption(integrationId: IntegrationId, authOptionId: string) {
     setSelectedAuthOptions((current) => ({ ...current, [integrationId]: authOptionId }))
+    captureAnalytics('integration auth option selected', {
+      auth_option: authOptionId,
+      integration: integrationId,
+    })
+  }
+
+  function handleSelectInstallClient(client: McpInstallClientId) {
+    setSelectedInstallClient(client)
+    captureAnalytics('install client selected', { install_client: client })
+  }
+
+  function handleSelectInstallScope(scope: McpInstallScopeId) {
+    setSelectedInstallScope(scope)
+    captureAnalytics('install scope selected', { install_scope: scope })
   }
 
   async function handleIssueToken() {
@@ -142,6 +168,10 @@ function SetupPage() {
       setIssuedToken(result.token)
       setIsSecretRevealed(false)
       setIsSecretModalOpen(true)
+      captureAnalytics('mcp token issued', {
+        enabled_integration_count: selectedIntegrations.length,
+        enabled_integrations: selectedIntegrations,
+      })
     } finally {
       setIsIssuingToken(false)
     }
@@ -332,8 +362,8 @@ function SetupPage() {
               canCopy={Boolean(issuedToken)}
               copyValue={installConfig}
               displayValue={dashboardInstallConfig}
-              onSelectClient={setSelectedInstallClient}
-              onSelectScope={setSelectedInstallScope}
+              onSelectClient={handleSelectInstallClient}
+              onSelectScope={handleSelectInstallScope}
               selectedClient={selectedInstallClient}
               selectedScope={selectedInstallScope}
             >
@@ -594,8 +624,8 @@ function SetupPage() {
               canCopy={Boolean(issuedToken)}
               copyValue={installConfig}
               displayValue={displayInstallConfig}
-              onSelectClient={setSelectedInstallClient}
-              onSelectScope={setSelectedInstallScope}
+              onSelectClient={handleSelectInstallClient}
+              onSelectScope={handleSelectInstallScope}
               selectedClient={selectedInstallClient}
               selectedScope={selectedInstallScope}
             />
@@ -625,6 +655,7 @@ function InstallConfigOutput({
   selectedClient: McpInstallClientId
   selectedScope: McpInstallScopeId
 }) {
+  const captureAnalytics = useAnalyticsCapture()
   const selectedClientInfo = mcpInstallClients.find((client) => client.id === selectedClient) ?? mcpInstallClients[0]
   const selectedScopeInfo = mcpInstallScopes.find((scope) => scope.id === selectedScope) ?? mcpInstallScopes[0]
   const installLabel = `Install ${selectedClientInfo.language.toUpperCase()}`
@@ -678,7 +709,14 @@ function InstallConfigOutput({
             disabled={!canCopy}
             variant="outline"
             size="sm"
-            onClick={() => navigator.clipboard.writeText(copyValue)}
+            onClick={() => {
+              void navigator.clipboard.writeText(copyValue)
+              captureAnalytics('install config copied', {
+                install_client: selectedClient,
+                install_language: selectedClientInfo.language,
+                install_scope: selectedScope,
+              })
+            }}
           >
             <Copy className="size-4" /> Copy
           </Button>
@@ -802,6 +840,8 @@ function OneTimeSecretDialog({
   onRevealChange: (isRevealed: boolean) => void
   token: string | null
 }) {
+  const captureAnalytics = useAnalyticsCapture()
+
   if (!token) return null
 
   const maskedToken = '*'.repeat(Math.min(token.length, 48))
@@ -826,13 +866,30 @@ function OneTimeSecretDialog({
               {isRevealed ? token : maskedToken}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => onRevealChange(!isRevealed)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  onRevealChange(!isRevealed)
+                  captureAnalytics(isRevealed ? 'mcp token hidden' : 'mcp token revealed')
+                }}
+              >
                 {isRevealed ? 'Hide' : 'Reveal'}
               </Button>
-              <Button onClick={() => navigator.clipboard.writeText(token)}>
+              <Button
+                onClick={() => {
+                  void navigator.clipboard.writeText(token)
+                  captureAnalytics('mcp token copied')
+                }}
+              >
                 <Copy className="size-4" /> Copy token
               </Button>
-              <Button variant="outline" onClick={() => navigator.clipboard.writeText(installConfig)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard.writeText(installConfig)
+                  captureAnalytics('one-time install config copied')
+                }}
+              >
                 Copy install config
               </Button>
             </div>

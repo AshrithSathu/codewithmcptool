@@ -401,6 +401,37 @@ Supported request headers:
 
 Environment variables are still supported for local development, self-hosted single-tenant deployments, or server-owned integrations. For hosted multi-user SaaS, prefer the request headers above so user credentials remain request-scoped instead of stored in this server's env.
 
+### Web App Analytics
+
+The Vite web app can send product analytics to PostHog through `posthog-js` and `@posthog/react`. This is separate from the MCP server's read-only PostHog integration below.
+
+| Variable | Description |
+| --- | --- |
+| `VITE_PUBLIC_POSTHOG_TOKEN` | Public PostHog project token from project settings. This is safe for browser use; do not use a personal API key here. |
+| `VITE_PUBLIC_POSTHOG_HOST` | PostHog ingestion host. Use `https://us.i.posthog.com` for US Cloud or `https://eu.i.posthog.com` for EU Cloud. |
+
+When these variables are unset, browser analytics are disabled and the app still runs normally.
+
+The browser integration tracks sanitized pageviews, WorkOS user identity, workspace group membership, onboarding provider selections, MCP token issuance, and copy/reveal actions. It disables PostHog autocapture, pageleave capture, rageclick capture, and session recording by default so generated MCP configs, provider headers, MCP tokens, and customer-owned integration secrets are not captured accidentally.
+
+Convex-to-PostHog logs are configured separately in the Convex dashboard through Deployment Settings -> Integrations -> Log Streams. Convex Log Streams require a Convex Pro deployment and can send deployment logs to PostHog without adding a Convex-side package to this repo.
+
+### MCP Server Analytics
+
+The MCP server can also send sanitized usage analytics to PostHog through `posthog-node`. This is the primary product signal for actual MCP retention and activation because it records server-side `/mcp` requests and tool executions.
+
+| Variable | Description |
+| --- | --- |
+| `MCP_ANALYTICS_POSTHOG_TOKEN` | Public PostHog project token used for MCP usage capture. Do not use `POSTHOG_PERSONAL_API_KEY`. |
+| `MCP_ANALYTICS_POSTHOG_HOST` | PostHog ingestion host. Defaults to `https://us.i.posthog.com`; use `https://eu.i.posthog.com` for EU Cloud. |
+| `MCP_ANALYTICS_POSTHOG_FLUSH_AT` | Number of queued events before flushing. Defaults to `20`. |
+| `MCP_ANALYTICS_POSTHOG_FLUSH_INTERVAL_MS` | Background flush interval. Defaults to `10000`. |
+| `MCP_ANALYTICS_POSTHOG_TIMEOUT_MS` | PostHog request timeout. Defaults to `10000`. |
+
+When `MCP_ANALYTICS_POSTHOG_TOKEN` is unset, MCP usage analytics are disabled.
+
+MCP analytics uses the tenant `workspaceId` as the PostHog distinct ID and attaches events to the `workspace` group. It captures request status/latency, enabled integration names, inferred MCP client family, tool name, integration, duration, and success. It does not capture authorization headers, MCP token values, provider credential headers, tool arguments, query text, query results, or raw user-agent strings.
+
 ### Server
 
 | Variable | Description |

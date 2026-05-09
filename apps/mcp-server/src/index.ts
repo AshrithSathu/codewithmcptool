@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./server/app.js";
 import { closeIntegrations } from "./integrations/registry.js";
 import { getPort } from "./security/limits.js";
+import { flushMcpAnalytics } from "./server/analytics.js";
 
 const app = await createApp();
 const port = getPort();
@@ -36,6 +37,7 @@ async function shutdown(signal: string) {
       }
 
       await closeIntegrations();
+      await flushMcpAnalytics();
       clearTimeout(forceExit);
       console.log(JSON.stringify({ event: "server_shutdown_complete", signal }));
       process.exit(error ? 1 : 0);

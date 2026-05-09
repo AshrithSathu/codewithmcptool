@@ -2,6 +2,7 @@ export type IntegrationName = "postgres" | "mysql" | "convex" | "posthog" | "red
 
 export interface TenantConfig {
   workspaceId: string;
+  authSource: "convex" | "env";
   enabledIntegrations: IntegrationName[];
   limits: {
     queryMaxLimit: number;
@@ -12,6 +13,7 @@ export interface TenantConfig {
 export function getEnvTenantConfig(): TenantConfig {
   return {
     workspaceId: getWorkspaceIdPlaceholder(),
+    authSource: "env",
     enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "sentry", "railway", "gcp-logging"],
     limits: {
       queryMaxLimit: readPositiveIntegerEnv("QUERY_MAX_LIMIT", 10_000),

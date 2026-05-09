@@ -32,9 +32,10 @@ export function createTenantResolver(): TenantResolver {
         if (verified) {
           const envConfig = getEnvTenantConfig();
           return {
+            ...envConfig,
             workspaceId: verified.orgId,
+            authSource: "convex",
             enabledIntegrations: verified.enabledIntegrations,
-            limits: envConfig.limits,
           };
         }
       }
