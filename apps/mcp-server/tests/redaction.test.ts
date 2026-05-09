@@ -44,6 +44,15 @@ describe("redactSecrets", () => {
     );
   });
 
+  test("redacts PostHog project and personal tokens inside strings", () => {
+    expect(redactSecrets("project=phc_abcdefghijklmnopqrstuvwxyz1234567890")).toBe(
+      "project=ph_[REDACTED]",
+    );
+    expect(redactSecrets("personal=phx_abcdefghijklmnopqrstuvwxyz1234567890")).toBe(
+      "personal=ph_[REDACTED]",
+    );
+  });
+
   test("redacts Google Cloud tokens and private keys inside strings", () => {
     expect(redactSecrets("access_token=ya29.a0AfH6SM_example-token")).toBe(
       "access_token=ya29.[REDACTED]",

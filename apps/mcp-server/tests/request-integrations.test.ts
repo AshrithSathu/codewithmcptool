@@ -4,6 +4,7 @@ import type { TenantConfig } from "../src/tenants/tenant-config.js";
 
 const tenantConfig: TenantConfig = {
   workspaceId: "test",
+  authSource: "env",
   enabledIntegrations: ["postgres", "mysql", "convex", "posthog", "redis", "mongodb", "sentry", "railway", "gcp-logging"],
   limits: {
     queryMaxLimit: 100,

@@ -1,3 +1,6 @@
+import { captureMcpToolExecuted } from "./analytics.js";
+import { getMcpRequestContext } from "./request-context.js";
+
 export function jsonContent(value: unknown) {
   return {
     content: [
@@ -24,14 +27,27 @@ export function auditToolCall(input: {
   success: boolean;
   workspaceId: string;
 }) {
+  const requestContext = getMcpRequestContext();
+  const workspaceId = requestContext?.tenantConfig.workspaceId ?? input.workspaceId;
+
   console.log(
     JSON.stringify({
       event: "mcp_tool_executed",
-      workspaceId: input.workspaceId,
+      workspaceId,
       toolName: input.toolName,
       engine: input.engine,
       durationMs: input.durationMs,
       success: input.success,
     }),
   );
+
+  if (requestContext) {
+    captureMcpToolExecuted({
+      tenantConfig: requestContext.tenantConfig,
+      toolName: input.toolName,
+      integration: input.engine,
+      durationMs: input.durationMs,
+      success: input.success,
+    });
+  }
 }

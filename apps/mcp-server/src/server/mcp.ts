@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { StreamableHTTPTransport } from "@hono/mcp";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Context } from "hono";
@@ -9,6 +10,8 @@ import {
   resolveRequestIntegrationNames,
 } from "../tenants/request-integrations.js";
 import type { IntegrationName } from "../tenants/tenant-config.js";
+import { captureMcpRequestHandled } from "./analytics.js";
+import { runWithMcpRequestContext } from "./request-context.js";
 
 export async function createMcpServer(integrations: Integration[], enabledIntegrations?: IntegrationName[]) {
   const server = new McpServer({
@@ -51,24 +54,45 @@ export function createMcpHandler(integrations: Integration[]) {
   const sessions = new Map<string, McpSession>();
 
   return async (c: Context<{ Variables: AuthVariables }>) => {
+    const startedAt = Date.now();
     const headers = c.req.header() as HeaderRecord;
     const tenantConfig = c.get("tenantConfig");
     const enabledIntegrations = resolveRequestIntegrationNames(headers, tenantConfig);
     const cacheKey = `${tenantConfig.workspaceId}:${requestIntegrationCacheKey(enabledIntegrations)}`;
+    const requestId = randomUUID();
+    let status = 500;
+    let cacheHit = true;
 
-    let session = sessions.get(cacheKey);
+    return runWithMcpRequestContext({ requestId, tenantConfig, enabledIntegrations }, async () => {
+      try {
+        let session = sessions.get(cacheKey);
 
-    if (!session) {
-      const server = await createMcpServer(integrations, enabledIntegrations);
-      const transport = new StreamableHTTPTransport();
-      session = { server, transport };
-      sessions.set(cacheKey, session);
-    }
+        if (!session) {
+          cacheHit = false;
+          const server = await createMcpServer(integrations, enabledIntegrations);
+          const transport = new StreamableHTTPTransport();
+          session = { server, transport };
+          sessions.set(cacheKey, session);
+        }
 
-    if (!session.server.isConnected()) {
-      await session.server.connect(session.transport);
-    }
+        if (!session.server.isConnected()) {
+          await session.server.connect(session.transport);
+        }
 
-    return session.transport.handleRequest(c);
+        const response = await session.transport.handleRequest(c);
+        status = response?.status ?? 204;
+        return response ?? c.body(null, 204);
+      } finally {
+        captureMcpRequestHandled({
+          tenantConfig,
+          enabledIntegrations,
+          method: c.req.method,
+          status,
+          durationMs: Date.now() - startedAt,
+          cacheHit,
+          headers,
+        });
+      }
+    });
   };
 }

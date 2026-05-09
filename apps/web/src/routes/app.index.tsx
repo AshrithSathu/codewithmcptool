@@ -17,6 +17,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import { ArrowRight, Check, ChevronDown, Copy, Loader2, Lock, ShieldCheck, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '#components/ui/button'
+import { useAnalyticsCapture } from '#lib/analytics'
 import { useCurrentOrg } from '#hooks/use-current-org'
 import { useSetupWizard, type SetupStep } from '#hooks/use-setup-wizard'
 
@@ -74,6 +75,7 @@ const CLIENT_ORDER: McpInstallClientId[] = [
 ]
 
 function SetupPage() {
+  const captureAnalytics = useAnalyticsCapture()
   const [selectedAuthOptions, setSelectedAuthOptions] = useState<IntegrationAuthSelections>({})
   const [selectedInstallClient, setSelectedInstallClient] = useState<McpInstallClientId>('claude-code')
   const [openAdvanced, setOpenAdvanced] = useState<Partial<Record<IntegrationId, boolean>>>({})
@@ -140,14 +142,29 @@ function SetupPage() {
   }, [currentOrg, hydratedOrgId, integrationSetups, setHydratedOrgId, setSelectedIntegrations])
 
   function handleToggleIntegration(integrationId: IntegrationId) {
+    const isSelected = selectedIntegrations.includes(integrationId)
     toggleIntegration(integrationId)
     setIssuedToken(null)
     setIsSecretModalOpen(false)
     setIsSecretRevealed(false)
+    captureAnalytics('integration toggled', {
+      integration: integrationId,
+      selected: !isSelected,
+      selected_integration_count: selectedIntegrations.length + (isSelected ? -1 : 1),
+    })
   }
 
   function handleSelectAuthOption(integrationId: IntegrationId, authOptionId: string) {
     setSelectedAuthOptions((current) => ({ ...current, [integrationId]: authOptionId }))
+    captureAnalytics('integration auth option selected', {
+      auth_option: authOptionId,
+      integration: integrationId,
+    })
+  }
+
+  function handleSelectInstallClient(client: McpInstallClientId) {
+    setSelectedInstallClient(client)
+    captureAnalytics('install client selected', { install_client: client })
   }
 
   function toggleAdvanced(integrationId: IntegrationId) {
@@ -161,6 +178,10 @@ function SetupPage() {
     try {
       await saveSelectedIntegrations({ orgId: currentOrg._id, integrations: selectedIntegrations })
       setStep(2)
+      captureAnalytics('integrations saved', {
+        integrations: selectedIntegrations,
+        selected_integration_count: selectedIntegrations.length,
+      })
     } finally {
       setIsSavingIntegrations(false)
     }
@@ -179,6 +200,10 @@ function SetupPage() {
       setIssuedToken(result.token)
       setIsSecretRevealed(false)
       setStep(3)
+      captureAnalytics('mcp token issued', {
+        enabled_integration_count: selectedIntegrations.length,
+        enabled_integrations: selectedIntegrations,
+      })
     } finally {
       setIsIssuingToken(false)
     }
@@ -194,6 +219,12 @@ function SetupPage() {
     if (!issuedToken) return
     await navigator.clipboard.writeText(installConfig)
     setHasCopied(true)
+    const installClient = mcpInstallClients.find((entry) => entry.id === selectedInstallClient)
+    captureAnalytics('install config copied', {
+      install_client: selectedInstallClient,
+      install_language: installClient?.language,
+      install_scope: 'local',
+    })
     setTimeout(() => setHasCopied(false), 1800)
   }
 
@@ -241,7 +272,7 @@ function SetupPage() {
         <StepInstall
           selectedItems={selectedItems}
           selectedClient={selectedInstallClient}
-          onSelectClient={setSelectedInstallClient}
+          onSelectClient={handleSelectInstallClient}
           installConfigDisplay={displayInstallConfig}
           onCopy={handleCopyCommand}
           hasCopied={hasCopied}
@@ -909,6 +940,8 @@ function OneTimeSecretDialog({
   onRevealChange: (isRevealed: boolean) => void
   token: string | null
 }) {
+  const captureAnalytics = useAnalyticsCapture()
+
   if (!token) return null
 
   const maskedToken = '•'.repeat(Math.min(token.length, 48))
@@ -935,13 +968,33 @@ function OneTimeSecretDialog({
               {isRevealed ? token : maskedToken}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => onRevealChange(!isRevealed)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onRevealChange(!isRevealed)
+                  captureAnalytics(isRevealed ? 'mcp token hidden' : 'mcp token revealed')
+                }}
+              >
                 {isRevealed ? 'Hide' : 'Reveal'}
               </Button>
-              <Button size="sm" onClick={() => navigator.clipboard.writeText(token)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard.writeText(token)
+                  captureAnalytics('mcp token copied')
+                }}
+              >
                 <Copy className="size-3.5" /> Copy token
               </Button>
-              <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(installConfig)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard.writeText(installConfig)
+                  captureAnalytics('one-time install config copied')
+                }}
+              >
                 Copy full config
               </Button>
             </div>
