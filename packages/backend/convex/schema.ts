@@ -79,6 +79,18 @@ export default defineSchema({
     .index("by_org", ["orgId"])
     .index("by_token_prefix", ["tokenPrefix"]),
 
+  dodoCheckoutSessions: defineTable({
+    orgId: v.id("organizations"),
+    userId: v.id("users"),
+    plan: v.union(v.literal("starter"), v.literal("pro")),
+    dodoSessionId: v.string(),
+    checkoutUrl: v.string(),
+    productId: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_dodo_session_id", ["dodoSessionId"]),
+
   auditEvents: defineTable({
     orgId: v.optional(v.id("organizations")),
     userId: v.optional(v.id("users")),
