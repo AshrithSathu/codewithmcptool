@@ -840,7 +840,7 @@ function highlightLine(line: string): ReactNode[] {
   return parts
 }
 
-function TerminalBlock({ content, language }: { content: string; language: 'json' | 'toml' }) {
+function TerminalBlock({ content, language }: { content: string; language: 'bash' | 'json' | 'toml' }) {
   const lines = content.split('\n')
 
   return (

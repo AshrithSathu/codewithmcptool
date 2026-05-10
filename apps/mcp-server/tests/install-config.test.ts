@@ -3,6 +3,7 @@ import {
   buildCursorInstallConfig,
   buildMcpInstallConfig,
   buildOpenCodeInstallConfig,
+  stringifyClaudeCodeInstallConfig,
   stringifyInstallConfig,
 } from "../../../packages/shared/src/install-config.ts";
 
@@ -40,11 +41,23 @@ describe("buildMcpInstallConfig", () => {
     });
     expect(cursorConfig.mcpServers["data-mcp"]).not.toHaveProperty("type");
 
+    const claudeConfig = stringifyClaudeCodeInstallConfig(input);
+    expect(claudeConfig).toContain("claude mcp add --transport http --scope local");
+    expect(claudeConfig).toContain("--header 'Authorization: Bearer mcp_test_token'");
+    expect(claudeConfig).toContain(
+      "--header 'X-Postgres-Url: postgresql://readonly_user:PASSWORD@HOST:5432/DB?sslmode=require'",
+    );
+    expect(claudeConfig).toContain("'data-mcp'");
+    expect(claudeConfig).toContain("'https://mcp.comie.dev/mcp'");
+
     const codexConfig = stringifyInstallConfig(input, "codex");
+    expect(codexConfig).toContain("mkdir -p ~/.codex");
+    expect(codexConfig).toContain("cat <<'EOF' >> ~/.codex/config.toml");
     expect(codexConfig).toContain('[mcp_servers."data-mcp"]');
     expect(codexConfig).toContain('url = "https://mcp.comie.dev/mcp"');
     expect(codexConfig).toContain('"Authorization" = "Bearer mcp_test_token"');
     expect(codexConfig).toContain('"X-Postgres-Url" = "postgresql://readonly_user:PASSWORD@HOST:5432/DB?sslmode=require"');
+    expect(codexConfig).toContain("EOF");
 
     const openCodeConfig = buildOpenCodeInstallConfig(input);
     expect(openCodeConfig.mcp["data-mcp"]).toMatchObject({
