@@ -39,11 +39,11 @@ export const mcpInstallClients = [
     id: "claude-code",
     name: "Claude Code",
     scopePaths: {
-      local: "~/.claude.json project entry using the generated mcpServers block",
-      project: ".mcp.json in the project root using the generated mcpServers block",
+      local: "Run from the target project. Writes a private local entry to ~/.claude.json.",
+      project: "Change --scope local to --scope project to write .mcp.json for the repository.",
     },
-    language: "json",
-    description: "Project or user-scoped Streamable HTTP MCP config for Claude Code.",
+    language: "bash",
+    description: "Claude Code command for a Streamable HTTP MCP server with request headers.",
   },
   {
     id: "cursor",
@@ -59,11 +59,11 @@ export const mcpInstallClients = [
     id: "codex",
     name: "Codex",
     scopePaths: {
-      local: "~/.codex/config.toml",
-      project: ".codex/config.toml in a trusted project",
+      local: "Appends the server to ~/.codex/config.toml for this machine.",
+      project: "Use .codex/config.toml in a trusted project if you want a project-scoped setup.",
     },
-    language: "toml",
-    description: "Codex Streamable HTTP MCP config using static http_headers.",
+    language: "bash",
+    description: "Codex command snippet that installs Streamable HTTP MCP config with static headers.",
   },
   {
     id: "opencode",
@@ -89,7 +89,7 @@ export const mcpInstallClients = [
   id: McpInstallClientId;
   name: string;
   scopePaths: Record<McpInstallScopeId, string>;
-  language: "json" | "toml";
+  language: "bash" | "json" | "toml";
   description: string;
 }>;
 
@@ -176,7 +176,7 @@ export function buildOpenCodeInstallConfig(input: InstallConfigInput) {
 export function stringifyCodexInstallConfig(input: InstallConfigInput) {
   const headers = buildMcpInstallHeaders(input);
   const serverTable = `mcp_servers.${tomlKey(MCP_SERVER_NAME)}`;
-  const lines = [
+  const configLines = [
     `[${serverTable}]`,
     `url = ${tomlString(input.serverUrl)}`,
     "enabled = true",
@@ -185,8 +185,24 @@ export function stringifyCodexInstallConfig(input: InstallConfigInput) {
   ];
 
   for (const [name, value] of Object.entries(headers)) {
-    lines.push(`${tomlKey(name)} = ${tomlString(value)}`);
+    configLines.push(`${tomlKey(name)} = ${tomlString(value)}`);
   }
+
+  const lines = ["mkdir -p ~/.codex", "cat <<'EOF' >> ~/.codex/config.toml", "", ...configLines, "EOF"];
+
+  return lines.join("\n");
+}
+
+export function stringifyClaudeCodeInstallConfig(input: InstallConfigInput) {
+  const headers = buildMcpInstallHeaders(input);
+  const lines = ["claude mcp add --transport http --scope local \\"];
+
+  for (const [name, value] of Object.entries(headers)) {
+    lines.push(`  --header ${shellString(`${name}: ${value}`)} \\`);
+  }
+
+  lines.push(`  ${shellString(MCP_SERVER_NAME)} \\`);
+  lines.push(`  ${shellString(input.serverUrl)}`);
 
   return lines.join("\n");
 }
@@ -200,7 +216,7 @@ export function stringifyInstallConfig(
   if (client === "opencode") return JSON.stringify(buildOpenCodeInstallConfig(input), null, 2);
   if (client === "generic") return JSON.stringify(buildMcpInstallConfig(input), null, 2);
 
-  return JSON.stringify(buildMcpInstallConfig(input), null, 2);
+  return stringifyClaudeCodeInstallConfig(input);
 }
 
 function tomlKey(value: string) {
@@ -209,4 +225,8 @@ function tomlKey(value: string) {
 
 function tomlString(value: string) {
   return JSON.stringify(value);
+}
+
+function shellString(value: string) {
+  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
