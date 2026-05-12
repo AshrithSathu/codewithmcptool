@@ -26,7 +26,7 @@ function LoginPage() {
 
   return (
     <main className="min-h-svh bg-[#0b0b0c]" aria-busy="true">
-      <span className="sr-only">Redirecting to WorkOS login...</span>
+      <span className="sr-only">Redirecting to login...</span>
     </main>
   )
 }
