@@ -5,31 +5,23 @@ import { integrationId } from "./lib/validators";
 export default defineSchema({
   users: defineTable({
     tokenIdentifier: v.string(),
-    workosUserId: v.optional(v.string()),
+    clerkUserId: v.optional(v.string()),
     email: v.string(),
     emailVerified: v.optional(v.boolean()),
     firstName: v.optional(v.union(v.string(), v.null())),
     lastName: v.optional(v.union(v.string(), v.null())),
     name: v.optional(v.string()),
     imageUrl: v.optional(v.union(v.string(), v.null())),
-    profilePictureUrl: v.optional(v.union(v.string(), v.null())),
     externalId: v.optional(v.union(v.string(), v.null())),
-    workosLastSignInAt: v.optional(v.union(v.string(), v.null())),
-    workosOrganizationId: v.optional(v.union(v.string(), v.null())),
-    workosRole: v.optional(v.union(v.string(), v.null())),
-    workosRoles: v.optional(v.union(v.array(v.string()), v.null())),
-    workosPermissions: v.optional(v.array(v.string())),
-    workosFeatureFlags: v.optional(v.array(v.string())),
-    workosImpersonator: v.optional(v.union(v.object({ email: v.string(), reason: v.union(v.string(), v.null()) }), v.null())),
-    workosAuthenticationMethod: v.optional(v.union(v.string(), v.null())),
-    workosMetadata: v.optional(v.any()),
-    workosLocale: v.optional(v.union(v.string(), v.null())),
-    workosCreatedAt: v.optional(v.string()),
-    workosUpdatedAt: v.optional(v.string()),
-    workosApiSyncedAt: v.optional(v.number()),
-    workosApiRawUser: v.optional(v.any()),
-    workosRawUser: v.optional(v.any()),
-    workosRawAuthSession: v.optional(v.any()),
+    clerkLastSignInAt: v.optional(v.union(v.string(), v.null())),
+    clerkOrganizationId: v.optional(v.union(v.string(), v.null())),
+    clerkOrganizationRole: v.optional(v.union(v.string(), v.null())),
+    clerkOrganizationSlug: v.optional(v.union(v.string(), v.null())),
+    clerkCreatedAt: v.optional(v.union(v.string(), v.null())),
+    clerkUpdatedAt: v.optional(v.union(v.string(), v.null())),
+    clerkRawUser: v.optional(v.any()),
+    clerkRawAuthSession: v.optional(v.any()),
+    deletedAt: v.optional(v.number()),
     welcomeEmailSentAt: v.optional(v.number()),
     welcomeEmailLastAttemptAt: v.optional(v.number()),
     welcomeEmailLastError: v.optional(v.string()),
@@ -38,10 +30,9 @@ export default defineSchema({
   })
     .index("by_token_identifier", ["tokenIdentifier"])
     .index("by_email", ["email"])
-    .index("by_workos_user_id", ["workosUserId"]),
+    .index("by_clerk_user_id", ["clerkUserId"]),
 
   organizations: defineTable({
-    workosOrgId: v.optional(v.string()),
     name: v.string(),
     createdByUserId: v.id("users"),
     onboardingComplete: v.boolean(),
@@ -65,14 +56,12 @@ export default defineSchema({
     subscriptionActiveEmailLastError: v.optional(v.string()),
     subscriptionActiveEmailResendId: v.optional(v.string()),
   })
-    .index("by_workos_org_id", ["workosOrgId"])
     .index("by_dodo_customer_id", ["dodoCustomerId"])
     .index("by_dodo_subscription_id", ["dodoSubscriptionId"]),
 
   memberships: defineTable({
     orgId: v.id("organizations"),
     userId: v.id("users"),
-    workosMembershipId: v.optional(v.string()),
     role: v.string(),
     status: v.union(v.literal("active"), v.literal("inactive"), v.literal("pending")),
   })
@@ -132,6 +121,15 @@ export default defineSchema({
     webhookId: v.string(),
     eventType: v.string(),
     orgId: v.optional(v.id("organizations")),
+    processingStatus: v.union(v.literal("processed"), v.literal("ignored"), v.literal("failed")),
+    error: v.optional(v.string()),
+    processedAt: v.number(),
+  }).index("by_webhook_id", ["webhookId"]),
+
+  clerkWebhookEvents: defineTable({
+    webhookId: v.string(),
+    eventType: v.string(),
+    clerkUserId: v.optional(v.string()),
     processingStatus: v.union(v.literal("processed"), v.literal("ignored"), v.literal("failed")),
     error: v.optional(v.string()),
     processedAt: v.number(),

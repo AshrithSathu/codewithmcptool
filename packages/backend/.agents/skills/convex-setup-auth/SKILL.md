@@ -15,7 +15,7 @@ control.
 - Setting up authentication for the first time
 - Implementing user management (users table, identity mapping)
 - Creating authentication helper functions
-- Setting up auth providers (Convex Auth, Clerk, WorkOS AuthKit, Auth0, custom
+- Setting up auth providers (Convex Auth, Clerk, Auth0, custom
   JWT)
 
 ## When Not to Use
@@ -45,8 +45,6 @@ Common options:
   the user wants auth handled directly in Convex
 - [Clerk](https://docs.convex.dev/auth/clerk) - use when the app already uses
   Clerk or the user wants Clerk's hosted auth features
-- [WorkOS AuthKit](https://docs.convex.dev/auth/authkit/) - use when the app
-  already uses WorkOS or the user wants AuthKit specifically
 - [Auth0](https://docs.convex.dev/auth/auth0) - use when the app already uses
   Auth0
 - Custom JWT provider - use when integrating an existing auth system not covered
@@ -54,7 +52,7 @@ Common options:
 
 Look for signals in the repo before asking:
 
-- Dependencies such as `@clerk/*`, `@workos-inc/*`, `@auth0/*`, or Convex Auth
+- Dependencies such as `@clerk/*`, `@auth0/*`, or Convex Auth
   packages
 - Existing files such as `convex/auth.config.ts`, auth middleware, provider
   wrappers, or login components
@@ -68,8 +66,6 @@ Read the provider's official guide and the matching local reference file:
   `references/convex-auth.md`
 - Clerk: [official docs](https://docs.convex.dev/auth/clerk), then
   `references/clerk.md`
-- WorkOS AuthKit: [official docs](https://docs.convex.dev/auth/authkit/), then
-  `references/workos-authkit.md`
 - Auth0: [official docs](https://docs.convex.dev/auth/auth0), then
   `references/auth0.md`
 
@@ -166,7 +162,6 @@ instead.
 
 - `references/convex-auth.md`
 - `references/clerk.md`
-- `references/workos-authkit.md`
 - `references/auth0.md`
 
 ## Checklist

@@ -238,6 +238,7 @@ function SetupPage() {
   async function handleUpgrade() {
     if (!currentOrg) return
 
+    setSetupError(null)
     setIsStartingCheckout(true)
     try {
       const session = await createCheckoutSession({ orgId: currentOrg._id })
@@ -246,6 +247,11 @@ function SetupPage() {
         price_monthly_cents: 1499,
       })
       window.location.assign(session.checkoutUrl)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to start checkout. Please try again.'
+      setSetupError(message.includes('MERCHANT_NOT_LIVE')
+        ? 'Dodo live payments are not enabled yet. Use test mode for checkout testing or enable live payments in Dodo.'
+        : message)
     } finally {
       setIsStartingCheckout(false)
     }

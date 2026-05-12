@@ -1,9 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from '@tanstack/react-router'
-import { AuthKitProvider, useAuth } from '@workos-inc/authkit-react'
+import { ClerkProvider, useAuth } from '@clerk/react'
 import { ConvexReactClient } from 'convex/react'
-import { ConvexProviderWithAuthKit } from '@convex-dev/workos'
+import { ConvexProviderWithClerk } from 'convex/react-clerk'
 import { PostHogProvider } from '@posthog/react'
 import './index.css'
 import { getPostHogToken, isPostHogEnabled, posthogOptions } from '#lib/analytics'
@@ -13,18 +13,22 @@ const convex = new ConvexReactClient(
   import.meta.env.VITE_CONVEX_URL
 )
 
+const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
+
+if (!clerkPublishableKey) {
+  throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY')
+}
+
 const app = (
-  <AuthKitProvider
-    clientId={import.meta.env.VITE_WORKOS_CLIENT_ID ?? ''}
-    redirectUri={
-      import.meta.env.VITE_WORKOS_REDIRECT_URI ??
-      `${window.location.origin}/callback`
-    }
+  <ClerkProvider
+    publishableKey={clerkPublishableKey}
+    signInFallbackRedirectUrl="/app"
+    signUpFallbackRedirectUrl="/app"
   >
-    <ConvexProviderWithAuthKit client={convex} useAuth={useAuth}>
+    <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
       <RouterProvider router={router} />
-    </ConvexProviderWithAuthKit>
-  </AuthKitProvider>
+    </ConvexProviderWithClerk>
+  </ClerkProvider>
 )
 
 createRoot(document.getElementById('root')!).render(

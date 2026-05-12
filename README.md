@@ -412,9 +412,21 @@ The Vite web app can send product analytics to PostHog through `posthog-js` and 
 
 When these variables are unset, browser analytics are disabled and the app still runs normally.
 
-The browser integration tracks sanitized pageviews, WorkOS user identity, workspace group membership, onboarding provider selections, MCP token issuance, and copy/reveal actions. It disables PostHog autocapture, pageleave capture, rageclick capture, and session recording by default so generated MCP configs, provider headers, MCP tokens, and customer-owned integration secrets are not captured accidentally.
+The browser integration tracks sanitized pageviews, Clerk user identity, workspace group membership, onboarding provider selections, MCP token issuance, and copy/reveal actions. It disables PostHog autocapture, pageleave capture, rageclick capture, and session recording by default so generated MCP configs, provider headers, MCP tokens, and customer-owned integration secrets are not captured accidentally.
 
 Convex-to-PostHog logs are configured separately in the Convex dashboard through Deployment Settings -> Integrations -> Log Streams. Convex Log Streams require a Convex Pro deployment and can send deployment logs to PostHog without adding a Convex-side package to this repo.
+
+### Web App Auth
+
+The web app uses Clerk hosted auth with Convex JWT validation. Activate Clerk's Convex integration, then use the Clerk Frontend API URL as the Convex issuer domain.
+
+| Variable | Description |
+| --- | --- |
+| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key for the Vite web app. Set this in the web app hosting environment. |
+| `CLERK_JWT_ISSUER_DOMAIN` | Clerk Frontend API URL from the Convex integration setup. Set this in Convex environment variables before running `convex deploy`. `CLERK_FRONTEND_API_URL` is also accepted as an alias. |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | Clerk webhook signing secret for `POST /clerk-webhook` on the Convex `.site` domain. `CLERK_WEBHOOK_SECRET` is also accepted as an alias. |
+
+Configure Clerk webhooks to send `user.created`, `user.updated`, and `user.deleted` to `https://<deployment>.convex.site/clerk-webhook`. The webhook keeps Clerk profile fields in Convex in sync, while the app still creates the local workspace on first authenticated sign-in.
 
 ### MCP Server Analytics
 
@@ -454,7 +466,7 @@ Point Dodo webhooks at your Convex HTTP endpoint: `https://<deployment>.convex.s
 
 ### Resend Welcome Email
 
-New users receive a Comie-branded welcome email after their first WorkOS sign-in. The send is triggered from the app after `users.upsertCurrent` and de-duped in Convex with `welcomeEmailSentAt`, so repeated sign-ins do not resend it.
+New users receive a Comie-branded welcome email after their first Clerk sign-in. The send is triggered from the app after `users.upsertCurrent` and de-duped in Convex with `welcomeEmailSentAt`, so repeated sign-ins do not resend it.
 
 When Dodo sends a subscription webhook that marks a workspace `active`, Comie also sends a Premium activation email. This is de-duped with `subscriptionActiveEmailSentAt`, so duplicate or renewal webhooks do not spam the workspace owner. Dodo can still send its own payment receipt separately.
 

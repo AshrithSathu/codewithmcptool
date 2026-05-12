@@ -1,5 +1,6 @@
 import { Link, Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useAuth } from '@workos-inc/authkit-react'
+import { useAuth, useUser } from '@clerk/react'
+import { useConvexAuth } from 'convex/react'
 import { LogOut } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '#components/ui/button'
@@ -10,10 +11,12 @@ export const Route = createFileRoute('/app')({
 })
 
 function AppLayout() {
-  const { isLoading, signOut, user } = useAuth()
+  const { isLoaded, isSignedIn, signOut } = useAuth()
+  const { isLoading: isConvexLoading, isAuthenticated } = useConvexAuth()
+  const { user } = useUser()
   useSyncCurrentUser()
 
-  if (isLoading) {
+  if (!isLoaded || (isSignedIn && isConvexLoading)) {
     return (
       <main className="flex min-h-svh items-center justify-center px-5">
         <p className="text-sm text-muted-foreground">Checking session…</p>
@@ -21,9 +24,19 @@ function AppLayout() {
     )
   }
 
-  if (!user) {
+  if (!isSignedIn || !user) {
     return <RedirectToLogin />
   }
+
+  if (!isAuthenticated) {
+    return (
+      <main className="flex min-h-svh items-center justify-center px-5">
+        <p className="text-sm text-muted-foreground">Unable to validate session. Sign out and try again.</p>
+      </main>
+    )
+  }
+
+  const email = user.primaryEmailAddress?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? ''
 
   return (
     <div className="min-h-svh">
@@ -36,12 +49,12 @@ function AppLayout() {
             </span>
           </Link>
           <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-muted-foreground sm:inline">{user.email}</span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">{email}</span>
             <Button
               variant="ghost"
               size="icon-sm"
               aria-label="Sign out"
-              onClick={() => signOut()}
+              onClick={() => void signOut({ redirectUrl: '/login' })}
             >
               <LogOut className="size-4" />
             </Button>

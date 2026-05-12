@@ -197,12 +197,14 @@ export function stringifyClaudeCodeInstallConfig(input: InstallConfigInput) {
   const headers = buildMcpInstallHeaders(input);
   const lines = ["claude mcp add --transport http --scope local \\"];
 
+  lines.push(`  ${shellString(MCP_SERVER_NAME)} \\`);
+  lines.push(`  ${shellString(input.serverUrl)} \\`);
+
   for (const [name, value] of Object.entries(headers)) {
     lines.push(`  --header ${shellString(`${name}: ${value}`)} \\`);
   }
 
-  lines.push(`  ${shellString(MCP_SERVER_NAME)} \\`);
-  lines.push(`  ${shellString(input.serverUrl)}`);
+  lines[lines.length - 1] = lines[lines.length - 1]?.replace(/ \\$/, "") ?? "";
 
   return lines.join("\n");
 }

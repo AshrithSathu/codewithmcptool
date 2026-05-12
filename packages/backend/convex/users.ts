@@ -1,6 +1,5 @@
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { ensureCurrentUser, getCurrentUser } from "./lib/auth";
 import { userDoc } from "./lib/validators";
 
@@ -14,74 +13,60 @@ export const current = query({
 
 export const upsertCurrent = mutation({
   args: {
-    workosUserId: v.string(),
+    clerkUserId: v.string(),
     email: v.string(),
     emailVerified: v.boolean(),
     firstName: v.union(v.string(), v.null()),
     lastName: v.union(v.string(), v.null()),
-    profilePictureUrl: v.union(v.string(), v.null()),
+    imageUrl: v.union(v.string(), v.null()),
     externalId: v.union(v.string(), v.null()),
-    workosLastSignInAt: v.union(v.string(), v.null()),
-    workosOrganizationId: v.union(v.string(), v.null()),
-    workosRole: v.union(v.string(), v.null()),
-    workosRoles: v.union(v.array(v.string()), v.null()),
-    workosPermissions: v.array(v.string()),
-    workosFeatureFlags: v.array(v.string()),
-    workosImpersonator: v.union(v.object({ email: v.string(), reason: v.union(v.string(), v.null()) }), v.null()),
-    workosAuthenticationMethod: v.union(v.string(), v.null()),
-    workosCreatedAt: v.string(),
-    workosUpdatedAt: v.string(),
-    workosRawUser: v.any(),
-    workosRawAuthSession: v.any(),
+    clerkLastSignInAt: v.union(v.string(), v.null()),
+    clerkOrganizationId: v.union(v.string(), v.null()),
+    clerkOrganizationRole: v.union(v.string(), v.null()),
+    clerkOrganizationSlug: v.union(v.string(), v.null()),
+    clerkCreatedAt: v.union(v.string(), v.null()),
+    clerkUpdatedAt: v.union(v.string(), v.null()),
+    clerkRawUser: v.any(),
+    clerkRawAuthSession: v.any(),
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
     const user = await ensureCurrentUser(ctx);
     const fullName = [args.firstName, args.lastName].filter(Boolean).join(" ").trim();
     const profileValues: {
-      workosUserId: string;
+      clerkUserId: string;
       email: string;
       emailVerified: boolean;
       firstName: string | null;
       lastName: string | null;
       name?: string;
       imageUrl: string | null;
-      profilePictureUrl: string | null;
       externalId: string | null;
-      workosLastSignInAt: string | null;
-      workosOrganizationId: string | null;
-      workosRole: string | null;
-      workosRoles: string[] | null;
-      workosPermissions: string[];
-      workosFeatureFlags: string[];
-      workosImpersonator: { email: string; reason: string | null } | null;
-      workosAuthenticationMethod: string | null;
-      workosCreatedAt: string;
-      workosUpdatedAt: string;
-      workosRawUser: unknown;
-      workosRawAuthSession: unknown;
+      clerkLastSignInAt: string | null;
+      clerkOrganizationId: string | null;
+      clerkOrganizationRole: string | null;
+      clerkOrganizationSlug: string | null;
+      clerkCreatedAt: string | null;
+      clerkUpdatedAt: string | null;
+      clerkRawUser: unknown;
+      clerkRawAuthSession: unknown;
       lastSeenAt: number;
     } = {
-      workosUserId: args.workosUserId,
+      clerkUserId: args.clerkUserId,
       email: args.email,
       emailVerified: args.emailVerified,
       firstName: args.firstName,
       lastName: args.lastName,
-      imageUrl: args.profilePictureUrl,
-      profilePictureUrl: args.profilePictureUrl,
+      imageUrl: args.imageUrl,
       externalId: args.externalId,
-      workosLastSignInAt: args.workosLastSignInAt,
-      workosOrganizationId: args.workosOrganizationId,
-      workosRole: args.workosRole,
-      workosRoles: args.workosRoles,
-      workosPermissions: args.workosPermissions,
-      workosFeatureFlags: args.workosFeatureFlags,
-      workosImpersonator: args.workosImpersonator,
-      workosAuthenticationMethod: args.workosAuthenticationMethod,
-      workosCreatedAt: args.workosCreatedAt,
-      workosUpdatedAt: args.workosUpdatedAt,
-      workosRawUser: args.workosRawUser,
-      workosRawAuthSession: args.workosRawAuthSession,
+      clerkLastSignInAt: args.clerkLastSignInAt,
+      clerkOrganizationId: args.clerkOrganizationId,
+      clerkOrganizationRole: args.clerkOrganizationRole,
+      clerkOrganizationSlug: args.clerkOrganizationSlug,
+      clerkCreatedAt: args.clerkCreatedAt,
+      clerkUpdatedAt: args.clerkUpdatedAt,
+      clerkRawUser: args.clerkRawUser,
+      clerkRawAuthSession: args.clerkRawAuthSession,
       lastSeenAt: Date.now(),
     };
     if (fullName) profileValues.name = fullName;
@@ -112,130 +97,114 @@ export const upsertCurrent = mutation({
   },
 });
 
-export const refreshCurrentFromWorkos = action({
-  args: {},
-  returns: v.object({
-    synced: v.boolean(),
-    reason: v.optional(v.string()),
-  }),
-  handler: async (ctx): Promise<{ synced: boolean; reason?: string }> => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
-
-    const current = await ctx.runQuery(internal.users.getCurrentForWorkosSync, {
-      tokenIdentifier: identity.tokenIdentifier,
-    });
-    if (!current?.workosUserId) return { synced: false, reason: "missing_workos_user_id" };
-
-    const apiKey = process.env.WORKOS_API_KEY;
-    if (!apiKey) return { synced: false, reason: "missing_workos_api_key" };
-
-    const response = await fetch(
-      `https://api.workos.com/user_management/users/${encodeURIComponent(current.workosUserId)}`,
-      { headers: { Authorization: `Bearer ${apiKey}` } },
-    );
-    if (!response.ok) return { synced: false, reason: `workos_api_${response.status}` };
-
-    const rawUser = await response.json() as WorkosApiUser;
-    await ctx.runMutation(internal.users.applyWorkosApiUser, {
-      tokenIdentifier: identity.tokenIdentifier,
-      workosUserId: rawUser.id,
-      email: rawUser.email,
-      emailVerified: rawUser.email_verified,
-      firstName: rawUser.first_name ?? null,
-      lastName: rawUser.last_name ?? null,
-      profilePictureUrl: rawUser.profile_picture_url ?? null,
-      externalId: rawUser.external_id ?? null,
-      workosLastSignInAt: rawUser.last_sign_in_at ?? null,
-      workosMetadata: rawUser.metadata ?? null,
-      workosLocale: rawUser.locale ?? null,
-      workosCreatedAt: rawUser.created_at,
-      workosUpdatedAt: rawUser.updated_at,
-      workosApiRawUser: rawUser,
-    });
-
-    return { synced: true };
-  },
-});
-
-export const getCurrentForWorkosSync = internalQuery({
-  args: { tokenIdentifier: v.string() },
-  returns: v.union(v.object({ workosUserId: v.optional(v.string()) }), v.null()),
-  handler: async (ctx, args) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_token_identifier", (q) => q.eq("tokenIdentifier", args.tokenIdentifier))
-      .unique();
-
-    if (!user) return null;
-    return { workosUserId: user.workosUserId };
-  },
-});
-
-export const applyWorkosApiUser = internalMutation({
+export const applyClerkWebhook = internalMutation({
   args: {
-    tokenIdentifier: v.string(),
-    workosUserId: v.string(),
-    email: v.string(),
-    emailVerified: v.boolean(),
-    firstName: v.union(v.string(), v.null()),
-    lastName: v.union(v.string(), v.null()),
-    profilePictureUrl: v.union(v.string(), v.null()),
-    externalId: v.union(v.string(), v.null()),
-    workosLastSignInAt: v.union(v.string(), v.null()),
-    workosMetadata: v.any(),
-    workosLocale: v.union(v.string(), v.null()),
-    workosCreatedAt: v.string(),
-    workosUpdatedAt: v.string(),
-    workosApiRawUser: v.any(),
+    webhookId: v.string(),
+    payload: v.any(),
   },
-  returns: v.null(),
+  returns: v.object({ processed: v.boolean(), ignored: v.boolean() }),
   handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("clerkWebhookEvents")
+      .withIndex("by_webhook_id", (q) => q.eq("webhookId", args.webhookId))
+      .unique();
+    if (existing) return { processed: false, ignored: true };
+
+    const now = Date.now();
+    const eventType = readString(args.payload, ["type"]) ?? "unknown";
+    const clerkUserId = readString(args.payload, ["data", "id"]);
+
+    if (!eventType.startsWith("user.")) {
+      await ctx.db.insert("clerkWebhookEvents", {
+        webhookId: args.webhookId,
+        eventType,
+        processingStatus: "ignored",
+        processedAt: now,
+      });
+      return { processed: false, ignored: true };
+    }
+
+    if (!clerkUserId) {
+      await ctx.db.insert("clerkWebhookEvents", {
+        webhookId: args.webhookId,
+        eventType,
+        processingStatus: "failed",
+        error: "Missing Clerk user id",
+        processedAt: now,
+      });
+      return { processed: false, ignored: false };
+    }
+
+    if (eventType === "user.deleted") {
+      const user = await ctx.db
+        .query("users")
+        .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", clerkUserId))
+        .unique();
+      if (user) await ctx.db.patch(user._id, { deletedAt: now, lastSeenAt: now });
+      await ctx.db.insert("clerkWebhookEvents", {
+        webhookId: args.webhookId,
+        eventType,
+        clerkUserId,
+        processingStatus: "processed",
+        processedAt: now,
+      });
+      return { processed: true, ignored: false };
+    }
+
+    if (eventType !== "user.created" && eventType !== "user.updated") {
+      await ctx.db.insert("clerkWebhookEvents", {
+        webhookId: args.webhookId,
+        eventType,
+        clerkUserId,
+        processingStatus: "ignored",
+        processedAt: now,
+      });
+      return { processed: false, ignored: true };
+    }
+
+    const data = readRecord(args.payload, ["data"]);
+    const email = getPrimaryEmail(data);
+    const firstName = readString(data, ["first_name"]);
+    const lastName = readString(data, ["last_name"]);
+    const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
+    const patch = {
+      clerkUserId,
+      email,
+      emailVerified: getPrimaryEmailVerified(data),
+      firstName,
+      lastName,
+      ...(fullName ? { name: fullName } : {}),
+      imageUrl: readString(data, ["image_url"]),
+      externalId: readString(data, ["external_id"]),
+      clerkLastSignInAt: readTimestamp(data, ["last_sign_in_at"]),
+      clerkCreatedAt: readTimestamp(data, ["created_at"]),
+      clerkUpdatedAt: readTimestamp(data, ["updated_at"]),
+      clerkRawUser: data,
+      lastSeenAt: now,
+    };
+
     const user = await ctx.db
       .query("users")
-      .withIndex("by_token_identifier", (q) => q.eq("tokenIdentifier", args.tokenIdentifier))
+      .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", clerkUserId))
       .unique();
-    if (!user) return null;
 
-    const fullName = [args.firstName, args.lastName].filter(Boolean).join(" ").trim();
-    const patch: {
-      workosUserId: string;
-      email: string;
-      emailVerified: boolean;
-      firstName: string | null;
-      lastName: string | null;
-      name?: string;
-      imageUrl: string | null;
-      profilePictureUrl: string | null;
-      externalId: string | null;
-      workosLastSignInAt: string | null;
-      workosMetadata: unknown;
-      workosLocale: string | null;
-      workosCreatedAt: string;
-      workosUpdatedAt: string;
-      workosApiSyncedAt: number;
-      workosApiRawUser: unknown;
-    } = {
-      workosUserId: args.workosUserId,
-      email: args.email,
-      emailVerified: args.emailVerified,
-      firstName: args.firstName,
-      lastName: args.lastName,
-      imageUrl: args.profilePictureUrl,
-      profilePictureUrl: args.profilePictureUrl,
-      externalId: args.externalId,
-      workosLastSignInAt: args.workosLastSignInAt,
-      workosMetadata: args.workosMetadata,
-      workosLocale: args.workosLocale,
-      workosCreatedAt: args.workosCreatedAt,
-      workosUpdatedAt: args.workosUpdatedAt,
-      workosApiSyncedAt: Date.now(),
-      workosApiRawUser: args.workosApiRawUser,
-    };
-    if (fullName) patch.name = fullName;
+    if (user) {
+      await ctx.db.patch(user._id, patch);
+    } else {
+      await ctx.db.insert("users", {
+        tokenIdentifier: `clerk:${clerkUserId}`,
+        ...patch,
+      });
+    }
 
-    await ctx.db.patch(user._id, patch);
-    return null;
+    await ctx.db.insert("clerkWebhookEvents", {
+      webhookId: args.webhookId,
+      eventType,
+      clerkUserId,
+      processingStatus: "processed",
+      processedAt: now,
+    });
+    return { processed: true, ignored: false };
   },
 });
 
@@ -244,18 +213,48 @@ function defaultWorkspaceName(name: string | undefined, email: string) {
   return `${owner} workspace`;
 }
 
-type WorkosApiUser = {
-  object: "user";
-  id: string;
-  email: string;
-  email_verified: boolean;
-  first_name?: string | null;
-  last_name?: string | null;
-  profile_picture_url?: string | null;
-  external_id?: string | null;
-  metadata?: unknown;
-  last_sign_in_at?: string | null;
-  locale?: string | null;
-  created_at: string;
-  updated_at: string;
-};
+function readRecord(value: unknown, path: string[]) {
+  const result = readPath(value, path);
+  return isRecord(result) ? result : {};
+}
+
+function readString(value: unknown, path: string[]) {
+  const result = readPath(value, path);
+  return typeof result === "string" && result.trim() ? result : null;
+}
+
+function readTimestamp(value: unknown, path: string[]) {
+  const result = readPath(value, path);
+  if (typeof result === "number" && Number.isFinite(result)) return new Date(result).toISOString();
+  if (typeof result === "string" && result.trim()) return result;
+  return null;
+}
+
+function readPath(value: unknown, path: string[]) {
+  let current = value;
+  for (const key of path) {
+    if (!isRecord(current)) return null;
+    current = current[key];
+  }
+  return current;
+}
+
+function getPrimaryEmail(data: Record<string, unknown>) {
+  const emailAddresses = Array.isArray(data.email_addresses) ? data.email_addresses : [];
+  const primaryEmailId = typeof data.primary_email_address_id === "string" ? data.primary_email_address_id : null;
+  const primary = emailAddresses.find((email) => isRecord(email) && email.id === primaryEmailId) ?? emailAddresses[0];
+  return isRecord(primary) && typeof primary.email_address === "string" ? primary.email_address : "";
+}
+
+function getPrimaryEmailVerified(data: Record<string, unknown>) {
+  const emailAddresses = Array.isArray(data.email_addresses) ? data.email_addresses : [];
+  const primaryEmailId = typeof data.primary_email_address_id === "string" ? data.primary_email_address_id : null;
+  const primary = emailAddresses.find((email) => isRecord(email) && email.id === primaryEmailId) ?? emailAddresses[0];
+  if (!isRecord(primary)) return false;
+  const verification = primary.verification;
+  return isRecord(verification) && verification.status === "verified";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useAuth } from '@workos-inc/authkit-react'
+import { useAuth, useClerk } from '@clerk/react'
 import { useEffect, useRef } from 'react'
 
 export const Route = createFileRoute('/login')({
@@ -7,22 +7,23 @@ export const Route = createFileRoute('/login')({
 })
 
 function LoginPage() {
-  const { isLoading, signIn, user } = useAuth()
+  const { isLoaded, isSignedIn } = useAuth()
+  const { redirectToSignIn } = useClerk()
   const navigate = useNavigate()
   const hasStartedRedirect = useRef(false)
 
   useEffect(() => {
-    if (isLoading) return
+    if (!isLoaded) return
 
-    if (user) {
+    if (isSignedIn) {
       void navigate({ to: '/app', replace: true })
       return
     }
 
     if (hasStartedRedirect.current) return
     hasStartedRedirect.current = true
-    void signIn()
-  }, [isLoading, navigate, signIn, user])
+    void redirectToSignIn({ signInFallbackRedirectUrl: '/app' })
+  }, [isLoaded, isSignedIn, navigate, redirectToSignIn])
 
   return (
     <main className="min-h-svh bg-[#0b0b0c]" aria-busy="true">

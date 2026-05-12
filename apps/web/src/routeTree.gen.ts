@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as CallbackRouteImport } from './routes/callback'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app.index'
@@ -21,11 +20,6 @@ import { Route as AppInstallRouteImport } from './routes/app.install'
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CallbackRoute = CallbackRouteImport.update({
-  id: '/callback',
-  path: '/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppRoute = AppRouteImport.update({
@@ -62,7 +56,6 @@ const AppInstallRoute = AppInstallRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
-  '/callback': typeof CallbackRoute
   '/login': typeof LoginRoute
   '/app/install': typeof AppInstallRoute
   '/app/onboarding': typeof AppOnboardingRoute
@@ -71,7 +64,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/callback': typeof CallbackRoute
   '/login': typeof LoginRoute
   '/app/install': typeof AppInstallRoute
   '/app/onboarding': typeof AppOnboardingRoute
@@ -82,7 +74,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
-  '/callback': typeof CallbackRoute
   '/login': typeof LoginRoute
   '/app/install': typeof AppInstallRoute
   '/app/onboarding': typeof AppOnboardingRoute
@@ -94,26 +85,17 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
-    | '/callback'
     | '/login'
     | '/app/install'
     | '/app/onboarding'
     | '/app/team'
     | '/app/'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/'
-    | '/callback'
-    | '/login'
-    | '/app/install'
-    | '/app/onboarding'
-    | '/app/team'
-    | '/app'
+  to: '/' | '/login' | '/app/install' | '/app/onboarding' | '/app/team' | '/app'
   id:
     | '__root__'
     | '/'
     | '/app'
-    | '/callback'
     | '/login'
     | '/app/install'
     | '/app/onboarding'
@@ -124,7 +106,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
-  CallbackRoute: typeof CallbackRoute
   LoginRoute: typeof LoginRoute
 }
 
@@ -135,13 +116,6 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/callback': {
-      id: '/callback'
-      path: '/callback'
-      fullPath: '/callback'
-      preLoaderRoute: typeof CallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app': {
@@ -208,7 +182,6 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
-  CallbackRoute: CallbackRoute,
   LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport

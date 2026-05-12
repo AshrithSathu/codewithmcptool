@@ -43,6 +43,11 @@ describe("buildMcpInstallConfig", () => {
 
     const claudeConfig = stringifyClaudeCodeInstallConfig(input);
     expect(claudeConfig).toContain("claude mcp add --transport http --scope local");
+    expect(claudeConfig.split("\n").slice(0, 3)).toEqual([
+      "claude mcp add --transport http --scope local \\",
+      "  'comie' \\",
+      "  'https://mcp.comie.dev/mcp' \\",
+    ]);
     expect(claudeConfig).toContain("--header 'Authorization: Bearer mcp_test_token'");
     expect(claudeConfig).toContain(
       "--header 'X-Postgres-Url: postgresql://readonly_user:PASSWORD@HOST:5432/DB?sslmode=require'",

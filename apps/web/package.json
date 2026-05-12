@@ -12,14 +12,13 @@
     "start": "serve -s dist -l tcp://0.0.0.0:${PORT:-8080}"
   },
   "dependencies": {
-    "@convex-dev/workos": "^0.0.1",
+    "@clerk/react": "^6.6.2",
     "@data-mcp/backend": "workspace:*",
     "@data-mcp/shared": "workspace:*",
     "@fontsource-variable/geist": "^5.2.8",
     "@posthog/react": "^1.9.0",
     "@tailwindcss/vite": "^4.2.4",
     "@tanstack/react-router": "^1.169.2",
-    "@workos-inc/authkit-react": "^0.16.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "convex": "^1.37.0",

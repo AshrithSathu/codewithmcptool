@@ -1,5 +1,5 @@
 import { Link, Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router'
-import { useAuth } from '@workos-inc/authkit-react'
+import { useAuth, useUser } from '@clerk/react'
 import { usePostHog } from '@posthog/react'
 import { useEffect, useRef } from 'react'
 import { getAnalyticsPageUrl, isPostHogEnabled, sanitizeAnalyticsProperties } from '#lib/analytics'
@@ -10,23 +10,22 @@ export const Route = createRootRouteWithContext()({
 
 function RootLayout() {
   const {
-    authenticationMethod,
-    featureFlags,
-    impersonator,
-    isLoading,
-    organizationId,
-    permissions,
-    role,
-    roles,
-    user,
+    actor,
+    isLoaded: isAuthLoaded,
+    isSignedIn,
+    orgId,
+    orgRole,
+    orgSlug,
   } = useAuth()
+  const { isLoaded: isUserLoaded, user } = useUser()
   const posthog = usePostHog()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const lastPageviewPath = useRef<string | null>(null)
   const identifiedUserId = useRef<string | null>(null)
   const identifiedUserKey = useRef<string | null>(null)
-  const isAuthenticated = Boolean(user)
-  const hideHeader = pathname === '/' || pathname === '/login' || pathname === '/callback'
+  const isLoading = !isAuthLoaded || !isUserLoaded
+  const isAuthenticated = Boolean(isSignedIn && user)
+  const hideHeader = pathname === '/' || pathname === '/login'
   const hideHeaderCta = pathname.startsWith('/app')
   const isAppRoute = pathname.startsWith('/app')
 
@@ -59,41 +58,40 @@ function RootLayout() {
       identifiedUserKey.current = null
     }
 
-    const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || undefined
+    const email = user.primaryEmailAddress?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? undefined
+    const fallbackName = [user.firstName, user.lastName].filter(Boolean).join(' ') || undefined
+    const name = user.fullName ?? fallbackName
     const userProperties = sanitizeAnalyticsProperties({
-      authentication_method: authenticationMethod,
-      email: user.email,
-      email_verified: user.emailVerified,
-      feature_flags: featureFlags,
+      clerk_created_at: user.createdAt?.toISOString(),
+      clerk_last_sign_in_at: user.lastSignInAt?.toISOString(),
+      clerk_updated_at: user.updatedAt?.toISOString(),
+      clerk_user_id: user.id,
+      email,
+      email_verified: user.hasVerifiedEmailAddress,
       first_name: user.firstName,
-      has_impersonator: Boolean(impersonator),
+      has_actor: Boolean(actor),
       last_name: user.lastName,
       name,
-      organization_id: organizationId,
-      permissions,
-      role,
-      roles,
-      workos_created_at: user.createdAt,
-      workos_last_sign_in_at: user.lastSignInAt,
-      workos_updated_at: user.updatedAt,
-      workos_user_id: user.id,
+      organization_id: orgId,
+      organization_slug: orgSlug,
+      role: orgRole,
     })
     const nextIdentifiedUserKey = JSON.stringify({ userId: user.id, userProperties })
     if (identifiedUserKey.current === nextIdentifiedUserKey) return
 
     posthog.identify(user.id, userProperties)
 
-    if (organizationId) {
-      posthog.group('workspace', organizationId, sanitizeAnalyticsProperties({
-        organization_id: organizationId,
-        role,
-        roles,
+    if (orgId) {
+      posthog.group('workspace', orgId, sanitizeAnalyticsProperties({
+        organization_id: orgId,
+        organization_slug: orgSlug,
+        role: orgRole,
       }))
     }
 
     identifiedUserId.current = user.id
     identifiedUserKey.current = nextIdentifiedUserKey
-  }, [authenticationMethod, featureFlags, impersonator, isLoading, organizationId, permissions, posthog, role, roles, user])
+  }, [actor, isLoading, orgId, orgRole, orgSlug, posthog, user])
 
   return (
     <div className={`${isAppRoute ? 'dark' : ''} min-h-svh bg-background text-foreground`}>
@@ -108,8 +106,8 @@ function RootLayout() {
             </Link>
             <nav className="flex min-w-16 justify-end text-sm text-muted-foreground">
               {!isLoading && !hideHeaderCta ? (
-                <Link to={user ? '/app' : '/login'} className="hover:text-foreground">
-                  {user ? 'Dashboard' : 'Sign in'}
+                <Link to={isAuthenticated ? '/app' : '/login'} className="hover:text-foreground">
+                  {isAuthenticated ? 'Dashboard' : 'Sign in'}
                 </Link>
               ) : null}
             </nav>

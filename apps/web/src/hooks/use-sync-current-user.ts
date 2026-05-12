@@ -1,85 +1,82 @@
 import { api } from '@data-mcp/backend/api'
-import { useAuth } from '@workos-inc/authkit-react'
-import { useAction, useMutation } from 'convex/react'
+import { useAuth, useUser } from '@clerk/react'
+import { useAction, useConvexAuth, useMutation } from 'convex/react'
 import { useEffect, useRef } from 'react'
 
 export function useSyncCurrentUser() {
   const {
-    authenticationMethod,
-    featureFlags,
-    impersonator,
-    isLoading,
-    organizationId,
-    permissions,
-    role,
-    roles,
-    user,
+    actor,
+    isLoaded: isAuthLoaded,
+    isSignedIn,
+    orgId,
+    orgRole,
+    orgSlug,
   } = useAuth()
+  const { isLoading: isConvexLoading, isAuthenticated } = useConvexAuth()
+  const { isLoaded: isUserLoaded, user } = useUser()
   const upsertCurrent = useMutation(api.users.upsertCurrent)
-  const refreshCurrentFromWorkos = useAction(api.users.refreshCurrentFromWorkos)
   const sendWelcomeEmail = useAction(api.emails.sendWelcomeEmail)
   const lastSynced = useRef<string | null>(null)
 
   useEffect(() => {
-    const userKey = user?.id ?? user?.email ?? null
+    const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress ?? ''
+    const userKey = user?.id ?? (email || null)
     const syncKey = user
       ? JSON.stringify({
           userKey,
-          updatedAt: user.updatedAt,
-          organizationId,
-          role,
-          roles,
-          permissions,
-          featureFlags,
-          impersonator,
-          authenticationMethod,
+          email,
+          emailVerified: user.hasVerifiedEmailAddress,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          imageUrl: user.imageUrl,
+          externalId: user.externalId,
+          updatedAt: toIsoString(user.updatedAt),
+          orgId,
+          orgRole,
+          orgSlug,
+          actor,
         })
       : null
-    if (isLoading || !user || !syncKey || lastSynced.current === syncKey) return
+    if (!isAuthLoaded || !isUserLoaded || isConvexLoading || !isSignedIn || !isAuthenticated || !user || !syncKey || lastSynced.current === syncKey) return
 
     const rawAuthSession = sanitizeForConvex({
-      user,
-      organizationId,
-      role,
-      roles,
-      permissions,
-      featureFlags,
-      impersonator,
-      authenticationMethod,
+      actor,
+      orgId,
+      orgRole,
+      orgSlug,
     })
 
     lastSynced.current = syncKey
     void upsertCurrent({
-      workosUserId: user.id,
-      email: user.email,
-      emailVerified: user.emailVerified,
+      clerkUserId: user.id,
+      email,
+      emailVerified: user.hasVerifiedEmailAddress,
       firstName: user.firstName,
       lastName: user.lastName,
-      profilePictureUrl: user.profilePictureUrl,
+      imageUrl: user.imageUrl,
       externalId: user.externalId ?? null,
-      workosLastSignInAt: user.lastSignInAt,
-      workosOrganizationId: organizationId,
-      workosRole: role,
-      workosRoles: roles,
-      workosPermissions: permissions,
-      workosFeatureFlags: featureFlags,
-      workosImpersonator: impersonator,
-      workosAuthenticationMethod: authenticationMethod,
-      workosCreatedAt: user.createdAt,
-      workosUpdatedAt: user.updatedAt,
-      workosRawUser: sanitizeForConvex(user),
-      workosRawAuthSession: rawAuthSession,
+      clerkLastSignInAt: toIsoString(user.lastSignInAt),
+      clerkOrganizationId: orgId,
+      clerkOrganizationRole: orgRole,
+      clerkOrganizationSlug: orgSlug,
+      clerkCreatedAt: toIsoString(user.createdAt),
+      clerkUpdatedAt: toIsoString(user.updatedAt),
+      clerkRawUser: sanitizeForConvex(user),
+      clerkRawAuthSession: rawAuthSession,
     })
       .then(() => {
-        void refreshCurrentFromWorkos()
         void sendWelcomeEmail({}).catch(() => {})
       })
       .catch(() => {
         lastSynced.current = null
       })
-  }, [authenticationMethod, featureFlags, impersonator, isLoading, organizationId, permissions, refreshCurrentFromWorkos, role, roles, sendWelcomeEmail, upsertCurrent, user])
+  }, [actor, isAuthLoaded, isAuthenticated, isConvexLoading, isSignedIn, isUserLoaded, orgId, orgRole, orgSlug, sendWelcomeEmail, upsertCurrent, user])
 }
 
 function sanitizeForConvex(value: unknown) {
   return JSON.parse(JSON.stringify(value)) as unknown
+}
+
+function toIsoString(date: Date | null | undefined) {
+  return date?.toISOString() ?? null
 }

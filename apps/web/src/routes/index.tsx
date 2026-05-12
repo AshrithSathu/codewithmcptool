@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useAuth } from '@workos-inc/authkit-react'
+import { useAuth } from '@clerk/react'
 import { useEffect } from 'react'
 import { Button } from '#components/ui/button'
 
@@ -8,13 +8,13 @@ export const Route = createFileRoute('/')({
 })
 
 function HomePage() {
-  const { isLoading, user } = useAuth()
+  const { isLoaded, isSignedIn } = useAuth()
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (isLoading) return
-    void navigate({ to: user ? '/app' : '/login', replace: true })
-  }, [isLoading, navigate, user])
+    if (!isLoaded) return
+    void navigate({ to: isSignedIn ? '/app' : '/login', replace: true })
+  }, [isLoaded, isSignedIn, navigate])
 
   return (
     <main className="flex min-h-svh items-center justify-center px-5">
