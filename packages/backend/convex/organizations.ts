@@ -34,6 +34,12 @@ export const createLocalOrg = mutation({
   returns: v.id("organizations"),
   handler: async (ctx, args) => {
     const user = await ensureCurrentUser(ctx);
+    const existingMembership = await ctx.db
+      .query("memberships")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .first();
+    if (existingMembership) return existingMembership.orgId;
+
     const name = args.name.trim();
     if (!name) throw new Error("Organization name is required");
 

@@ -17,7 +17,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "convex": "^1.37.0"
+    "convex": "^1.37.0",
+    "standardwebhooks": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.12.2",

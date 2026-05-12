@@ -4,6 +4,14 @@ export interface TenantConfig {
   workspaceId: string;
   authSource: "convex" | "env";
   enabledIntegrations: IntegrationName[];
+  billing?: {
+    accessAllowed: boolean;
+    plan: "free" | "premium";
+    requestCount: number;
+    freeRequestLimit: number;
+    remainingFreeRequests: number;
+    message?: string;
+  };
   limits: {
     queryMaxLimit: number;
     queryTimeoutMs: number;

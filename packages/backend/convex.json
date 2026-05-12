@@ -13,9 +13,9 @@
     },
     "prod": {
       "configure": {
-        "redirectUris": ["https://${buildEnv.WEB_DOMAIN}/callback"],
-        "appHomepageUrl": "https://${buildEnv.WEB_DOMAIN}",
-        "corsOrigins": ["https://${buildEnv.WEB_DOMAIN}"]
+        "redirectUris": ["https://app.comie.dev/callback"],
+        "appHomepageUrl": "https://app.comie.dev",
+        "corsOrigins": ["https://app.comie.dev"]
       }
     }
   }

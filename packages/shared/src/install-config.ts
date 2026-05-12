@@ -93,7 +93,7 @@ export const mcpInstallClients = [
   description: string;
 }>;
 
-const MCP_SERVER_NAME = "data-mcp";
+const MCP_SERVER_NAME = "comie";
 
 const integrationServerAliases: Partial<Record<IntegrationId, IntegrationId>> = {
   supabase: "postgres",

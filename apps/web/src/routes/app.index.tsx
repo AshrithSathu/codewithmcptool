@@ -66,7 +66,9 @@ function SetupPage() {
   const [selectedInstallClient, setSelectedInstallClient] = useState<McpInstallClientId>('claude-code')
   const [openAdvanced, setOpenAdvanced] = useState<Partial<Record<IntegrationId, boolean>>>({})
   const [hasCopied, setHasCopied] = useState(false)
-  const { currentOrg } = useCurrentOrg()
+  const [isStartingCheckout, setIsStartingCheckout] = useState(false)
+  const [setupError, setSetupError] = useState<string | null>(null)
+  const { createOrg, currentOrg, currentUser, isLoading: isOrgLoading } = useCurrentOrg()
   const step = useSetupWizard((state) => state.step)
   const selectedIntegrations = useSetupWizard((state) => state.selectedIntegrations)
   const issuedToken = useSetupWizard((state) => state.issuedToken)
@@ -88,8 +90,13 @@ function SetupPage() {
     api.onboarding.getIntegrationSetups,
     currentOrg ? { orgId: currentOrg._id } : 'skip',
   )
+  const billing = useQuery(
+    api.billing.getForOrg,
+    currentOrg ? { orgId: currentOrg._id } : 'skip',
+  )
   const saveSelectedIntegrations = useMutation(api.onboarding.saveSelectedIntegrations)
   const issueMcpToken = useAction(api.mcpTokens.issueMcpToken)
+  const createCheckoutSession = useAction(api.billing.createCheckoutSession)
 
   const selectedItems = useMemo(
     () => integrationCatalog.filter((entry) => selectedIntegrations.includes(entry.id)),
@@ -158,28 +165,34 @@ function SetupPage() {
   }
 
   async function handleContinueFromTools() {
-    if (!currentOrg || selectedIntegrations.length === 0) return
+    if (selectedIntegrations.length === 0) return
 
+    setSetupError(null)
     setIsSavingIntegrations(true)
     try {
-      await saveSelectedIntegrations({ orgId: currentOrg._id, integrations: selectedIntegrations })
+      const orgId = await ensureWorkspaceOrgId()
+      await saveSelectedIntegrations({ orgId, integrations: selectedIntegrations })
       setStep(2)
       captureAnalytics('integrations saved', {
         integrations: selectedIntegrations,
         selected_integration_count: selectedIntegrations.length,
       })
+    } catch (error) {
+      setSetupError(error instanceof Error ? error.message : 'Unable to continue. Please try again.')
     } finally {
       setIsSavingIntegrations(false)
     }
   }
 
   async function handleContinueFromAccess() {
-    if (!currentOrg || selectedIntegrations.length === 0) return
+    if (selectedIntegrations.length === 0) return
 
+    setSetupError(null)
     setIsIssuingToken(true)
     try {
+      const orgId = await ensureWorkspaceOrgId()
       const result = await issueMcpToken({
-        orgId: currentOrg._id,
+        orgId,
         name: 'Workspace MCP token',
         enabledIntegrations: selectedIntegrations,
       })
@@ -190,9 +203,17 @@ function SetupPage() {
         enabled_integration_count: selectedIntegrations.length,
         enabled_integrations: selectedIntegrations,
       })
+    } catch (error) {
+      setSetupError(error instanceof Error ? error.message : 'Unable to generate token. Please try again.')
     } finally {
       setIsIssuingToken(false)
     }
+  }
+
+  async function ensureWorkspaceOrgId() {
+    if (currentOrg) return currentOrg._id
+    const fallbackName = currentUser?.name ? `${currentUser.name}'s workspace` : 'My workspace'
+    return await createOrg({ name: fallbackName })
   }
 
   function goToStep(target: SetupStep) {
@@ -214,6 +235,22 @@ function SetupPage() {
     setTimeout(() => setHasCopied(false), 1800)
   }
 
+  async function handleUpgrade() {
+    if (!currentOrg) return
+
+    setIsStartingCheckout(true)
+    try {
+      const session = await createCheckoutSession({ orgId: currentOrg._id })
+      captureAnalytics('billing checkout started', {
+        plan: 'premium_unlimited',
+        price_monthly_cents: 1499,
+      })
+      window.location.assign(session.checkoutUrl)
+    } finally {
+      setIsStartingCheckout(false)
+    }
+  }
+
   return (
     <section className="grid gap-10">
       <OneTimeSecretDialog
@@ -223,6 +260,12 @@ function SetupPage() {
         onOpenChange={setIsSecretModalOpen}
         onRevealChange={setIsSecretRevealed}
         token={issuedToken}
+      />
+
+      <BillingBanner
+        billing={billing}
+        isStartingCheckout={isStartingCheckout}
+        onUpgrade={handleUpgrade}
       />
 
       <Stepper
@@ -238,6 +281,8 @@ function SetupPage() {
           onToggle={handleToggleIntegration}
           onContinue={handleContinueFromTools}
           isSaving={isSavingIntegrations}
+          isPreparingWorkspace={isOrgLoading}
+          error={setupError}
         />
       ) : null}
 
@@ -251,6 +296,7 @@ function SetupPage() {
           onBack={() => setStep(1)}
           onContinue={handleContinueFromAccess}
           isIssuing={isIssuingToken}
+          error={setupError}
         />
       ) : null}
 
@@ -268,6 +314,89 @@ function SetupPage() {
           onBack={() => setStep(2)}
         />
       ) : null}
+    </section>
+  )
+}
+
+type BillingPayload = {
+  plan: 'free' | 'premium'
+  status: 'none' | 'checkout_started' | 'active' | 'on_hold' | 'cancelled' | 'expired' | 'failed'
+  requestCount: number
+  freeRequestLimit: number
+  remainingFreeRequests: number
+  isPremium: boolean
+  isFreeTrialComplete: boolean
+  priceMonthlyCents: number
+  currency: 'USD'
+}
+
+function BillingBanner({
+  billing,
+  isStartingCheckout,
+  onUpgrade,
+}: {
+  billing: BillingPayload | undefined
+  isStartingCheckout: boolean
+  onUpgrade: () => void
+}) {
+  if (!billing) {
+    return (
+      <div className="rounded-2xl border border-border/60 bg-card/30 p-5 text-sm text-muted-foreground">
+        Loading billing status…
+      </div>
+    )
+  }
+
+  const usedLabel = `${billing.requestCount}/${billing.freeRequestLimit} free MCP requests used`
+  const priceLabel = `$${(billing.priceMonthlyCents / 100).toFixed(2)}/month`
+
+  return (
+    <section className={`rounded-2xl border p-5 ${billing.isFreeTrialComplete
+      ? 'border-amber-300/40 bg-amber-300/10'
+      : billing.isPremium
+        ? 'border-emerald-300/40 bg-emerald-300/10'
+        : 'border-border/60 bg-card/40'
+    }`}>
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="grid gap-1.5">
+          <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
+            Billing
+          </p>
+          <h2 className="text-xl font-semibold tracking-tight">
+            {billing.isPremium
+              ? 'Premium unlimited is active'
+              : billing.isFreeTrialComplete
+                ? 'Your free trial is done'
+                : 'Free trial by usage'}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {billing.isPremium
+              ? 'Unlimited MCP access is enabled for this workspace.'
+              : billing.isFreeTrialComplete
+                ? `Upgrade to the ${priceLabel} unlimited plan to keep using MCP requests.`
+                : `${usedLabel}. Upgrade anytime for unlimited access at ${priceLabel}.`}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {!billing.isPremium ? (
+            <Button onClick={onUpgrade} disabled={isStartingCheckout}>
+              {isStartingCheckout ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Opening checkout…
+                </>
+              ) : (
+                <>
+                  Upgrade to unlimited <ArrowRight className="size-4" />
+                </>
+              )}
+            </Button>
+          ) : null}
+          <span className="rounded-full border border-border/60 px-3 py-1 text-xs text-muted-foreground">
+            {billing.isPremium ? 'Unlimited' : usedLabel}
+          </span>
+        </div>
+      </div>
     </section>
   )
 }
@@ -386,11 +515,15 @@ function StepSelectTools({
   onToggle,
   onContinue,
   isSaving,
+  isPreparingWorkspace,
+  error,
 }: {
   selectedIntegrations: IntegrationId[]
   onToggle: (id: IntegrationId) => void
   onContinue: () => void
   isSaving: boolean
+  isPreparingWorkspace: boolean
+  error: string | null
 }) {
   const canContinue = selectedIntegrations.length > 0
 
@@ -445,8 +578,14 @@ function StepSelectTools({
       <TrustRow />
 
       <div className="flex items-center justify-end pt-2">
-        <Button disabled={!canContinue || isSaving} onClick={onContinue} size="lg">
-          {isSaving ? (
+        <div className="grid justify-items-end gap-2">
+          {error ? <p className="max-w-md text-right text-sm text-destructive">{error}</p> : null}
+          <Button disabled={!canContinue || isSaving || isPreparingWorkspace} onClick={onContinue} size="lg">
+          {isPreparingWorkspace ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Preparing workspace…
+            </>
+          ) : isSaving ? (
             <>
               <Loader2 className="size-4 animate-spin" /> Saving…
             </>
@@ -455,7 +594,8 @@ function StepSelectTools({
               Continue <ArrowRight className="size-4" />
             </>
           )}
-        </Button>
+          </Button>
+        </div>
       </div>
     </div>
   )
@@ -483,6 +623,7 @@ function StepGenerateAccess({
   onBack,
   onContinue,
   isIssuing,
+  error,
 }: {
   selectedItems: IntegrationCatalogItem[]
   selectedAuthOptions: IntegrationAuthSelections
@@ -492,6 +633,7 @@ function StepGenerateAccess({
   onBack: () => void
   onContinue: () => void
   isIssuing: boolean
+  error: string | null
 }) {
   return (
     <div className="grid gap-6">
@@ -525,21 +667,24 @@ function StepGenerateAccess({
         <Button variant="ghost" onClick={onBack}>
           Back
         </Button>
-        <Button
-          size="lg"
-          disabled={selectedItems.length === 0 || isIssuing}
-          onClick={onContinue}
-        >
-          {isIssuing ? (
-            <>
-              <Loader2 className="size-4 animate-spin" /> Issuing token…
-            </>
-          ) : (
-            <>
-              Generate token <ArrowRight className="size-4" />
-            </>
-          )}
-        </Button>
+        <div className="grid justify-items-end gap-2">
+          {error ? <p className="max-w-md text-right text-sm text-destructive">{error}</p> : null}
+          <Button
+            size="lg"
+            disabled={selectedItems.length === 0 || isIssuing}
+            onClick={onContinue}
+          >
+            {isIssuing ? (
+              <>
+                <Loader2 className="size-4 animate-spin" /> Issuing token…
+              </>
+            ) : (
+              <>
+                Generate token <ArrowRight className="size-4" />
+              </>
+            )}
+          </Button>
+        </div>
       </div>
     </div>
   )

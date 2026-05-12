@@ -249,7 +249,7 @@ Example streamable HTTP client config:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "http://localhost:8080/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}"
@@ -266,7 +266,7 @@ Example PostHog-only config:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "https://your-domain.example/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}",
@@ -285,7 +285,7 @@ Example Postgres, Redis, and PostHog config:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "https://your-domain.example/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}",
@@ -306,7 +306,7 @@ Example Google Cloud Logging config with a short-lived OAuth token:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "https://your-domain.example/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}",
@@ -432,6 +432,42 @@ When `MCP_ANALYTICS_POSTHOG_TOKEN` is unset, MCP usage analytics are disabled.
 
 MCP analytics uses the tenant `workspaceId` as the PostHog distinct ID and attaches events to the `workspace` group. It captures request status/latency, enabled integration names, inferred MCP client family, tool name, integration, duration, and success. It does not capture authorization headers, MCP token values, provider credential headers, tool arguments, query text, query results, or raw user-agent strings.
 
+### Dodo Payments Billing
+
+Billing state is stored in Convex. Free workspaces get 50 MCP requests across their workspace tokens, then `/mcp` returns a 402 message asking them to upgrade. A Dodo subscription with `billingPlan=premium` and `billingStatus=active` gives unlimited access.
+
+Set these in Convex environment variables for deployed billing functions:
+
+| Variable | Description |
+| --- | --- |
+| `DODO_PAYMENTS_API_KEY` | Dodo Payments API key from Developer -> API. |
+| `DODO_PAYMENTS_ENVIRONMENT` | `test_mode` or `live_mode`. Defaults to `test_mode`. |
+| `DODO_PREMIUM_PRODUCT_ID` | Dodo subscription product ID for the `$14.99/month` unlimited plan. |
+| `DODO_PAYMENTS_WEBHOOK_SECRET` | Dodo webhook signing secret for `/dodo-webhook`. `DODO_WEBHOOK_SECRET` is also supported as an alias. |
+| `APP_URL` | Public web app URL used for checkout return/cancel URLs. |
+| `DODO_CHECKOUT_RETURN_URL` | Optional explicit checkout success return URL. |
+| `DODO_CHECKOUT_CANCEL_URL` | Optional explicit checkout cancel URL. |
+
+Configure the Dodo dashboard product as a monthly subscription priced at `$14.99` with no Dodo time-based trial. The trial is enforced by the app through the 50-request Convex usage limit.
+
+Point Dodo webhooks at your Convex HTTP endpoint: `https://<deployment>.convex.site/dodo-webhook`. Enable subscription events such as `subscription.active`, `subscription.renewed`, `subscription.updated`, `subscription.plan_changed`, `subscription.on_hold`, `subscription.cancelled`, `subscription.expired`, and `subscription.failed`.
+
+### Resend Welcome Email
+
+New users receive a Comie-branded welcome email after their first WorkOS sign-in. The send is triggered from the app after `users.upsertCurrent` and de-duped in Convex with `welcomeEmailSentAt`, so repeated sign-ins do not resend it.
+
+When Dodo sends a subscription webhook that marks a workspace `active`, Comie also sends a Premium activation email. This is de-duped with `subscriptionActiveEmailSentAt`, so duplicate or renewal webhooks do not spam the workspace owner. Dodo can still send its own payment receipt separately.
+
+Set these in Convex environment variables:
+
+| Variable | Description |
+| --- | --- |
+| `RESEND_API_KEY` | Resend API key with permission to send from your verified domain. |
+| `RESEND_FROM_EMAIL` | Verified sender, for example `Comie <hello@comie.dev>`. |
+| `RESEND_REPLY_TO_EMAIL` | Optional reply-to inbox. |
+
+In Resend, verify the `comie.dev` sending domain and add the required DNS records before using `hello@comie.dev` or any other branded sender.
+
 ### Server
 
 | Variable | Description |
@@ -439,6 +475,7 @@ MCP analytics uses the tenant `workspaceId` as the PostHog distinct ID and attac
 | `PORT` | HTTP port. Defaults to `8080`. |
 | `MCP_TOKEN` | Bearer token required for `ALL /mcp`. |
 | `WORKSPACE_ID` | v1 audit-log placeholder. Defaults to `v1-env`. |
+| `MCP_UPGRADE_URL` | Optional URL returned in the MCP 402 response after free usage is exhausted. Defaults to `APP_URL` or `https://app.comie.dev/app`. |
 
 ### Query Limits
 

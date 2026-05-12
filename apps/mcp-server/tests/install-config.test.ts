@@ -13,7 +13,7 @@ const baseInput = {
 };
 
 function headersFor(input: Parameters<typeof buildMcpInstallConfig>[0]) {
-  return buildMcpInstallConfig(input).mcpServers["data-mcp"].headers;
+  return buildMcpInstallConfig(input).mcpServers.comie.headers;
 }
 
 describe("buildMcpInstallConfig", () => {
@@ -23,7 +23,7 @@ describe("buildMcpInstallConfig", () => {
       selectedIntegrations: ["postgres"],
     });
 
-    expect(config.mcpServers["data-mcp"]).toMatchObject({
+    expect(config.mcpServers.comie).toMatchObject({
       type: "http",
       url: "https://mcp.comie.dev/mcp",
     });
@@ -36,10 +36,10 @@ describe("buildMcpInstallConfig", () => {
     };
 
     const cursorConfig = buildCursorInstallConfig(input);
-    expect(cursorConfig.mcpServers["data-mcp"]).toMatchObject({
+    expect(cursorConfig.mcpServers.comie).toMatchObject({
       url: "https://mcp.comie.dev/mcp",
     });
-    expect(cursorConfig.mcpServers["data-mcp"]).not.toHaveProperty("type");
+    expect(cursorConfig.mcpServers.comie).not.toHaveProperty("type");
 
     const claudeConfig = stringifyClaudeCodeInstallConfig(input);
     expect(claudeConfig).toContain("claude mcp add --transport http --scope local");
@@ -47,20 +47,20 @@ describe("buildMcpInstallConfig", () => {
     expect(claudeConfig).toContain(
       "--header 'X-Postgres-Url: postgresql://readonly_user:PASSWORD@HOST:5432/DB?sslmode=require'",
     );
-    expect(claudeConfig).toContain("'data-mcp'");
+    expect(claudeConfig).toContain("'comie'");
     expect(claudeConfig).toContain("'https://mcp.comie.dev/mcp'");
 
     const codexConfig = stringifyInstallConfig(input, "codex");
     expect(codexConfig).toContain("mkdir -p ~/.codex");
     expect(codexConfig).toContain("cat <<'EOF' >> ~/.codex/config.toml");
-    expect(codexConfig).toContain('[mcp_servers."data-mcp"]');
+    expect(codexConfig).toContain('[mcp_servers."comie"]');
     expect(codexConfig).toContain('url = "https://mcp.comie.dev/mcp"');
     expect(codexConfig).toContain('"Authorization" = "Bearer mcp_test_token"');
     expect(codexConfig).toContain('"X-Postgres-Url" = "postgresql://readonly_user:PASSWORD@HOST:5432/DB?sslmode=require"');
     expect(codexConfig).toContain("EOF");
 
     const openCodeConfig = buildOpenCodeInstallConfig(input);
-    expect(openCodeConfig.mcp["data-mcp"]).toMatchObject({
+    expect(openCodeConfig.mcp.comie).toMatchObject({
       type: "remote",
       url: "https://mcp.comie.dev/mcp",
       enabled: true,
