@@ -41,7 +41,25 @@ export default defineSchema({
     name: v.string(),
     createdByUserId: v.id("users"),
     onboardingComplete: v.boolean(),
-  }).index("by_workos_org_id", ["workosOrgId"]),
+    billingPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
+    billingStatus: v.optional(v.union(
+      v.literal("none"),
+      v.literal("checkout_started"),
+      v.literal("active"),
+      v.literal("on_hold"),
+      v.literal("cancelled"),
+      v.literal("expired"),
+      v.literal("failed"),
+    )),
+    dodoCustomerId: v.optional(v.string()),
+    dodoSubscriptionId: v.optional(v.string()),
+    dodoCheckoutSessionId: v.optional(v.string()),
+    dodoProductId: v.optional(v.string()),
+    billingUpdatedAt: v.optional(v.number()),
+  })
+    .index("by_workos_org_id", ["workosOrgId"])
+    .index("by_dodo_customer_id", ["dodoCustomerId"])
+    .index("by_dodo_subscription_id", ["dodoSubscriptionId"]),
 
   memberships: defineTable({
     orgId: v.id("organizations"),
@@ -78,6 +96,38 @@ export default defineSchema({
   })
     .index("by_org", ["orgId"])
     .index("by_token_prefix", ["tokenPrefix"]),
+
+  organizationUsage: defineTable({
+    orgId: v.id("organizations"),
+    requestCount: v.number(),
+    freeLimit: v.number(),
+    firstRequestAt: v.number(),
+    lastRequestAt: v.number(),
+    trialEndedAt: v.optional(v.number()),
+    trialEndNotifiedAt: v.optional(v.number()),
+  }).index("by_org", ["orgId"]),
+
+  mcpTokenUsage: defineTable({
+    orgId: v.id("organizations"),
+    tokenId: v.id("mcpTokens"),
+    requestCount: v.number(),
+    freeLimit: v.number(),
+    firstRequestAt: v.number(),
+    lastRequestAt: v.number(),
+    trialEndedAt: v.optional(v.number()),
+    trialEndNotifiedAt: v.optional(v.number()),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_token", ["tokenId"]),
+
+  dodoWebhookEvents: defineTable({
+    webhookId: v.string(),
+    eventType: v.string(),
+    orgId: v.optional(v.id("organizations")),
+    processingStatus: v.union(v.literal("processed"), v.literal("ignored"), v.literal("failed")),
+    error: v.optional(v.string()),
+    processedAt: v.number(),
+  }).index("by_webhook_id", ["webhookId"]),
 
   auditEvents: defineTable({
     orgId: v.optional(v.id("organizations")),

@@ -432,6 +432,26 @@ When `MCP_ANALYTICS_POSTHOG_TOKEN` is unset, MCP usage analytics are disabled.
 
 MCP analytics uses the tenant `workspaceId` as the PostHog distinct ID and attaches events to the `workspace` group. It captures request status/latency, enabled integration names, inferred MCP client family, tool name, integration, duration, and success. It does not capture authorization headers, MCP token values, provider credential headers, tool arguments, query text, query results, or raw user-agent strings.
 
+### Dodo Payments Billing
+
+Billing state is stored in Convex. Free workspaces get 50 MCP requests across their workspace tokens, then `/mcp` returns a 402 message asking them to upgrade. A Dodo subscription with `billingPlan=premium` and `billingStatus=active` gives unlimited access.
+
+Set these in Convex environment variables for deployed billing functions:
+
+| Variable | Description |
+| --- | --- |
+| `DODO_PAYMENTS_API_KEY` | Dodo Payments API key from Developer -> API. |
+| `DODO_PAYMENTS_ENVIRONMENT` | `test_mode` or `live_mode`. Defaults to `test_mode`. |
+| `DODO_PREMIUM_PRODUCT_ID` | Dodo subscription product ID for the `$14.99/month` unlimited plan. |
+| `DODO_PAYMENTS_WEBHOOK_SECRET` | Dodo webhook signing secret for `/dodo-webhook`. `DODO_WEBHOOK_SECRET` is also supported as an alias. |
+| `APP_URL` | Public web app URL used for checkout return/cancel URLs. |
+| `DODO_CHECKOUT_RETURN_URL` | Optional explicit checkout success return URL. |
+| `DODO_CHECKOUT_CANCEL_URL` | Optional explicit checkout cancel URL. |
+
+Configure the Dodo dashboard product as a monthly subscription priced at `$14.99` with no Dodo time-based trial. The trial is enforced by the app through the 50-request Convex usage limit.
+
+Point Dodo webhooks at your Convex HTTP endpoint: `https://<deployment>.convex.site/dodo-webhook`. Enable subscription events such as `subscription.active`, `subscription.renewed`, `subscription.updated`, `subscription.plan_changed`, `subscription.on_hold`, `subscription.cancelled`, `subscription.expired`, and `subscription.failed`.
+
 ### Server
 
 | Variable | Description |
@@ -439,6 +459,7 @@ MCP analytics uses the tenant `workspaceId` as the PostHog distinct ID and attac
 | `PORT` | HTTP port. Defaults to `8080`. |
 | `MCP_TOKEN` | Bearer token required for `ALL /mcp`. |
 | `WORKSPACE_ID` | v1 audit-log placeholder. Defaults to `v1-env`. |
+| `MCP_UPGRADE_URL` | Optional URL returned in the MCP 402 response after free usage is exhausted. Defaults to `APP_URL` or `https://comie.dev/app`. |
 
 ### Query Limits
 

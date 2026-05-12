@@ -5,9 +5,10 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, query } from "./_generated/server";
 import { requireOrgMember } from "./lib/auth";
-import { integrationId, mcpTokenPublicDoc } from "./lib/validators";
+import { billingPlan, integrationId, mcpTokenPublicDoc } from "./lib/validators";
 
 const tokenPrefixLength = 18;
+const freeRequestLimit = 50;
 
 export const listForOrg = query({
   args: { orgId: v.id("organizations") },
@@ -62,33 +63,43 @@ export const verifyMcpToken = action({
       orgId: v.id("organizations"),
       tokenId: v.id("mcpTokens"),
       enabledIntegrations: v.array(integrationId),
+      billing: v.object({
+        accessAllowed: v.boolean(),
+        plan: billingPlan,
+        requestCount: v.number(),
+        freeRequestLimit: v.number(),
+        remainingFreeRequests: v.number(),
+        message: v.optional(v.string()),
+      }),
     }),
     v.null(),
   ),
   handler: async (
     ctx,
     args,
-  ): Promise<{ orgId: Id<"organizations">; tokenId: Id<"mcpTokens">; enabledIntegrations: Doc<"mcpTokens">["enabledIntegrations"] } | null> => {
+  ): Promise<TokenVerificationResult | null> => {
     const expectedServiceSecret = process.env.MCP_CONVEX_SERVICE_SECRET;
     if (!expectedServiceSecret || args.serviceSecret !== expectedServiceSecret) return null;
 
     const tokenPrefix = args.token.slice(0, tokenPrefixLength);
     const secretHash = await sha256Hex(args.token);
-    const tokenRecord: Doc<"mcpTokens"> | null = await ctx.runQuery(
-      internal.mcpTokens.findValidTokenByHash,
-      { tokenPrefix, secretHash },
-    );
-    if (!tokenRecord) return null;
-
-    await ctx.runMutation(internal.mcpTokens.markTokenUsed, { tokenId: tokenRecord._id });
-
-    return {
-      orgId: tokenRecord.orgId,
-      tokenId: tokenRecord._id,
-      enabledIntegrations: tokenRecord.enabledIntegrations,
-    };
+    return await ctx.runMutation(internal.mcpTokens.consumeTokenRequest, { tokenPrefix, secretHash });
   },
 });
+
+type TokenVerificationResult = {
+  orgId: Id<"organizations">;
+  tokenId: Id<"mcpTokens">;
+  enabledIntegrations: Doc<"mcpTokens">["enabledIntegrations"];
+  billing: {
+    accessAllowed: boolean;
+    plan: "free" | "premium";
+    requestCount: number;
+    freeRequestLimit: number;
+    remainingFreeRequests: number;
+    message?: string;
+  };
+};
 
 export const insertIssuedToken = internalMutation({
   args: {
@@ -144,6 +155,115 @@ export const findValidTokenByHash = internalQuery({
 
     if (!token || token.revokedAt || token.secretHash !== args.secretHash) return null;
     return token;
+  },
+});
+
+export const consumeTokenRequest = internalMutation({
+  args: {
+    tokenPrefix: v.string(),
+    secretHash: v.string(),
+  },
+  returns: v.union(
+    v.object({
+      orgId: v.id("organizations"),
+      tokenId: v.id("mcpTokens"),
+      enabledIntegrations: v.array(integrationId),
+      billing: v.object({
+        accessAllowed: v.boolean(),
+        plan: billingPlan,
+        requestCount: v.number(),
+        freeRequestLimit: v.number(),
+        remainingFreeRequests: v.number(),
+        message: v.optional(v.string()),
+      }),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args): Promise<TokenVerificationResult | null> => {
+    const token = await ctx.db
+      .query("mcpTokens")
+      .withIndex("by_token_prefix", (q) => q.eq("tokenPrefix", args.tokenPrefix))
+      .unique();
+
+    if (!token || token.revokedAt || token.secretHash !== args.secretHash) return null;
+
+    const now = Date.now();
+    const org = await ctx.db.get(token.orgId);
+    const plan = org?.billingPlan === "premium" && org.billingStatus === "active" ? "premium" : "free";
+
+    const orgUsage = await ctx.db
+      .query("organizationUsage")
+      .withIndex("by_org", (q) => q.eq("orgId", token.orgId))
+      .unique();
+    const tokenUsage = await ctx.db
+      .query("mcpTokenUsage")
+      .withIndex("by_token", (q) => q.eq("tokenId", token._id))
+      .unique();
+
+    const orgRequestCount = (orgUsage?.requestCount ?? 0) + 1;
+    const tokenRequestCount = (tokenUsage?.requestCount ?? 0) + 1;
+    const accessAllowed = plan === "premium" || orgRequestCount <= freeRequestLimit;
+    const orgTrialEndedAt = plan === "free" && orgRequestCount >= freeRequestLimit ? (orgUsage?.trialEndedAt ?? now) : undefined;
+    const orgTrialEndNotifiedAt = plan === "free" && orgRequestCount > freeRequestLimit ? (orgUsage?.trialEndNotifiedAt ?? now) : undefined;
+    const tokenTrialEndedAt = plan === "free" && tokenRequestCount >= freeRequestLimit ? (tokenUsage?.trialEndedAt ?? now) : undefined;
+    const tokenTrialEndNotifiedAt = plan === "free" && tokenRequestCount > freeRequestLimit ? (tokenUsage?.trialEndNotifiedAt ?? now) : undefined;
+
+    if (orgUsage) {
+      await ctx.db.patch(orgUsage._id, {
+        requestCount: orgRequestCount,
+        freeLimit: freeRequestLimit,
+        lastRequestAt: now,
+        ...(orgTrialEndedAt ? { trialEndedAt: orgTrialEndedAt } : {}),
+        ...(orgTrialEndNotifiedAt ? { trialEndNotifiedAt: orgTrialEndNotifiedAt } : {}),
+      });
+    } else {
+      await ctx.db.insert("organizationUsage", {
+        orgId: token.orgId,
+        requestCount: orgRequestCount,
+        freeLimit: freeRequestLimit,
+        firstRequestAt: now,
+        lastRequestAt: now,
+        ...(orgTrialEndedAt ? { trialEndedAt: orgTrialEndedAt } : {}),
+        ...(orgTrialEndNotifiedAt ? { trialEndNotifiedAt: orgTrialEndNotifiedAt } : {}),
+      });
+    }
+
+    if (tokenUsage) {
+      await ctx.db.patch(tokenUsage._id, {
+        requestCount: tokenRequestCount,
+        freeLimit: freeRequestLimit,
+        lastRequestAt: now,
+        ...(tokenTrialEndedAt ? { trialEndedAt: tokenTrialEndedAt } : {}),
+        ...(tokenTrialEndNotifiedAt ? { trialEndNotifiedAt: tokenTrialEndNotifiedAt } : {}),
+      });
+    } else {
+      await ctx.db.insert("mcpTokenUsage", {
+        orgId: token.orgId,
+        tokenId: token._id,
+        requestCount: tokenRequestCount,
+        freeLimit: freeRequestLimit,
+        firstRequestAt: now,
+        lastRequestAt: now,
+        ...(tokenTrialEndedAt ? { trialEndedAt: tokenTrialEndedAt } : {}),
+        ...(tokenTrialEndNotifiedAt ? { trialEndNotifiedAt: tokenTrialEndNotifiedAt } : {}),
+      });
+    }
+
+    await ctx.db.patch(token._id, { lastUsedAt: now });
+
+    return {
+      orgId: token.orgId,
+      tokenId: token._id,
+      enabledIntegrations: token.enabledIntegrations,
+      billing: {
+        accessAllowed,
+        plan,
+        requestCount: orgRequestCount,
+        freeRequestLimit,
+        remainingFreeRequests: Math.max(freeRequestLimit - orgRequestCount, 0),
+        ...(!accessAllowed ? { message: "Your free trial is done. Upgrade to the $14.99/month unlimited plan to keep using Comie." } : {}),
+      },
+    };
   },
 });
 

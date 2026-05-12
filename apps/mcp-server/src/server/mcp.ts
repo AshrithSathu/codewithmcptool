@@ -65,6 +65,19 @@ export function createMcpHandler(integrations: Integration[]) {
 
     return runWithMcpRequestContext({ requestId, tenantConfig, enabledIntegrations }, async () => {
       try {
+        if (tenantConfig.billing && !tenantConfig.billing.accessAllowed) {
+          status = 402;
+          return c.json({
+            ok: false,
+            error: tenantConfig.billing.message ?? "Your free trial is done.",
+            upgradeUrl: getUpgradeUrl(),
+            usage: {
+              requestCount: tenantConfig.billing.requestCount,
+              freeRequestLimit: tenantConfig.billing.freeRequestLimit,
+            },
+          }, 402);
+        }
+
         let session = sessions.get(cacheKey);
 
         if (!session) {
@@ -95,4 +108,8 @@ export function createMcpHandler(integrations: Integration[]) {
       }
     });
   };
+}
+
+function getUpgradeUrl() {
+  return process.env.MCP_UPGRADE_URL?.trim() || process.env.APP_URL?.trim() || "https://comie.dev/app";
 }

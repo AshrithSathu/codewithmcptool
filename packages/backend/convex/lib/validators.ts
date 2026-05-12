@@ -28,6 +28,18 @@ export const allIntegrationIds = [
   "gcp-logging",
 ] as const;
 
+export const billingPlan = v.union(v.literal("free"), v.literal("premium"));
+
+export const billingStatus = v.union(
+  v.literal("none"),
+  v.literal("checkout_started"),
+  v.literal("active"),
+  v.literal("on_hold"),
+  v.literal("cancelled"),
+  v.literal("expired"),
+  v.literal("failed"),
+);
+
 export const userDoc = v.object({
   _id: v.id("users"),
   _creationTime: v.number(),
@@ -67,6 +79,13 @@ export const organizationDoc = v.object({
   name: v.string(),
   createdByUserId: v.id("users"),
   onboardingComplete: v.boolean(),
+  billingPlan: v.optional(billingPlan),
+  billingStatus: v.optional(billingStatus),
+  dodoCustomerId: v.optional(v.string()),
+  dodoSubscriptionId: v.optional(v.string()),
+  dodoCheckoutSessionId: v.optional(v.string()),
+  dodoProductId: v.optional(v.string()),
+  billingUpdatedAt: v.optional(v.number()),
 });
 
 export const membershipDoc = v.object({

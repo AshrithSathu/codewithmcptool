@@ -8,6 +8,14 @@ type VerifyMcpTokenResult = {
   orgId: string;
   tokenId: string;
   enabledIntegrations: IntegrationName[];
+  billing: {
+    accessAllowed: boolean;
+    plan: "free" | "premium";
+    requestCount: number;
+    freeRequestLimit: number;
+    remainingFreeRequests: number;
+    message?: string;
+  };
 } | null;
 
 const verifyMcpToken = makeFunctionReference<
@@ -36,6 +44,7 @@ export function createTenantResolver(): TenantResolver {
             workspaceId: verified.orgId,
             authSource: "convex",
             enabledIntegrations: verified.enabledIntegrations,
+            billing: verified.billing,
           };
         }
       }
