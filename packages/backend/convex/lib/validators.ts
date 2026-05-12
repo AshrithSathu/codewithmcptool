@@ -69,6 +69,10 @@ export const userDoc = v.object({
   workosApiRawUser: v.optional(v.any()),
   workosRawUser: v.optional(v.any()),
   workosRawAuthSession: v.optional(v.any()),
+  welcomeEmailSentAt: v.optional(v.number()),
+  welcomeEmailLastAttemptAt: v.optional(v.number()),
+  welcomeEmailLastError: v.optional(v.string()),
+  welcomeEmailResendId: v.optional(v.string()),
   lastSeenAt: v.number(),
 });
 

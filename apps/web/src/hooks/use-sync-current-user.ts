@@ -17,6 +17,7 @@ export function useSyncCurrentUser() {
   } = useAuth()
   const upsertCurrent = useMutation(api.users.upsertCurrent)
   const refreshCurrentFromWorkos = useAction(api.users.refreshCurrentFromWorkos)
+  const sendWelcomeEmail = useAction(api.emails.sendWelcomeEmail)
   const lastSynced = useRef<string | null>(null)
 
   useEffect(() => {
@@ -69,11 +70,14 @@ export function useSyncCurrentUser() {
       workosRawUser: sanitizeForConvex(user),
       workosRawAuthSession: rawAuthSession,
     })
-      .then(() => refreshCurrentFromWorkos())
+      .then(() => {
+        void refreshCurrentFromWorkos()
+        void sendWelcomeEmail({}).catch(() => {})
+      })
       .catch(() => {
         lastSynced.current = null
       })
-  }, [authenticationMethod, featureFlags, impersonator, isLoading, organizationId, permissions, refreshCurrentFromWorkos, role, roles, upsertCurrent, user])
+  }, [authenticationMethod, featureFlags, impersonator, isLoading, organizationId, permissions, refreshCurrentFromWorkos, role, roles, sendWelcomeEmail, upsertCurrent, user])
 }
 
 function sanitizeForConvex(value: unknown) {

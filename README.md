@@ -452,6 +452,20 @@ Configure the Dodo dashboard product as a monthly subscription priced at `$14.99
 
 Point Dodo webhooks at your Convex HTTP endpoint: `https://<deployment>.convex.site/dodo-webhook`. Enable subscription events such as `subscription.active`, `subscription.renewed`, `subscription.updated`, `subscription.plan_changed`, `subscription.on_hold`, `subscription.cancelled`, `subscription.expired`, and `subscription.failed`.
 
+### Resend Welcome Email
+
+New users receive a Comie-branded welcome email after their first WorkOS sign-in. The send is triggered from the app after `users.upsertCurrent` and de-duped in Convex with `welcomeEmailSentAt`, so repeated sign-ins do not resend it.
+
+Set these in Convex environment variables:
+
+| Variable | Description |
+| --- | --- |
+| `RESEND_API_KEY` | Resend API key with permission to send from your verified domain. |
+| `RESEND_FROM_EMAIL` | Verified sender, for example `Comie <hello@comie.dev>`. |
+| `RESEND_REPLY_TO_EMAIL` | Optional reply-to inbox. |
+
+In Resend, verify the `comie.dev` sending domain and add the required DNS records before using `hello@comie.dev` or any other branded sender.
+
 ### Server
 
 | Variable | Description |
