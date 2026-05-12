@@ -111,5 +111,5 @@ export function createMcpHandler(integrations: Integration[]) {
 }
 
 function getUpgradeUrl() {
-  return process.env.MCP_UPGRADE_URL?.trim() || process.env.APP_URL?.trim() || "https://comie.dev/app";
+  return process.env.MCP_UPGRADE_URL?.trim() || process.env.APP_URL?.trim() || "https://app.comie.dev/app";
 }

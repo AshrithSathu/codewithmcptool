@@ -249,7 +249,7 @@ Example streamable HTTP client config:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "http://localhost:8080/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}"
@@ -266,7 +266,7 @@ Example PostHog-only config:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "https://your-domain.example/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}",
@@ -285,7 +285,7 @@ Example Postgres, Redis, and PostHog config:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "https://your-domain.example/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}",
@@ -306,7 +306,7 @@ Example Google Cloud Logging config with a short-lived OAuth token:
 ```json
 {
   "mcpServers": {
-    "data-mcp": {
+    "comie": {
       "url": "https://your-domain.example/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}",
@@ -459,7 +459,7 @@ Point Dodo webhooks at your Convex HTTP endpoint: `https://<deployment>.convex.s
 | `PORT` | HTTP port. Defaults to `8080`. |
 | `MCP_TOKEN` | Bearer token required for `ALL /mcp`. |
 | `WORKSPACE_ID` | v1 audit-log placeholder. Defaults to `v1-env`. |
-| `MCP_UPGRADE_URL` | Optional URL returned in the MCP 402 response after free usage is exhausted. Defaults to `APP_URL` or `https://comie.dev/app`. |
+| `MCP_UPGRADE_URL` | Optional URL returned in the MCP 402 response after free usage is exhausted. Defaults to `APP_URL` or `https://app.comie.dev/app`. |
 
 ### Query Limits
 
