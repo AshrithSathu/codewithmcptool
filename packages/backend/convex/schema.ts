@@ -60,6 +60,10 @@ export default defineSchema({
     dodoCheckoutSessionId: v.optional(v.string()),
     dodoProductId: v.optional(v.string()),
     billingUpdatedAt: v.optional(v.number()),
+    subscriptionActiveEmailSentAt: v.optional(v.number()),
+    subscriptionActiveEmailLastAttemptAt: v.optional(v.number()),
+    subscriptionActiveEmailLastError: v.optional(v.string()),
+    subscriptionActiveEmailResendId: v.optional(v.string()),
   })
     .index("by_workos_org_id", ["workosOrgId"])
     .index("by_dodo_customer_id", ["dodoCustomerId"])

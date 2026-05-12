@@ -456,6 +456,8 @@ Point Dodo webhooks at your Convex HTTP endpoint: `https://<deployment>.convex.s
 
 New users receive a Comie-branded welcome email after their first WorkOS sign-in. The send is triggered from the app after `users.upsertCurrent` and de-duped in Convex with `welcomeEmailSentAt`, so repeated sign-ins do not resend it.
 
+When Dodo sends a subscription webhook that marks a workspace `active`, Comie also sends a Premium activation email. This is de-duped with `subscriptionActiveEmailSentAt`, so duplicate or renewal webhooks do not spam the workspace owner. Dodo can still send its own payment receipt separately.
+
 Set these in Convex environment variables:
 
 | Variable | Description |

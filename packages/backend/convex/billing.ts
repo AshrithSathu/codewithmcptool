@@ -172,13 +172,17 @@ export const applyDodoWebhook = internalMutation({
     webhookId: v.string(),
     payload: v.any(),
   },
-  returns: v.null(),
+  returns: v.object({
+    orgId: v.optional(v.id("organizations")),
+    status: v.optional(billingStatus),
+    shouldSendSubscriptionActiveEmail: v.boolean(),
+  }),
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("dodoWebhookEvents")
       .withIndex("by_webhook_id", (q) => q.eq("webhookId", args.webhookId))
       .unique();
-    if (existing) return null;
+    if (existing) return { shouldSendSubscriptionActiveEmail: false };
 
     const now = Date.now();
     const eventType = readString(args.payload, ["type"]) ?? "unknown";
@@ -189,7 +193,7 @@ export const applyDodoWebhook = internalMutation({
         processingStatus: "ignored",
         processedAt: now,
       });
-      return null;
+      return { shouldSendSubscriptionActiveEmail: false };
     }
 
     const orgId = await resolveWebhookOrgId(ctx, args.payload);
@@ -201,7 +205,7 @@ export const applyDodoWebhook = internalMutation({
         error: "Unable to resolve organization for Dodo webhook",
         processedAt: now,
       });
-      return null;
+      return { shouldSendSubscriptionActiveEmail: false };
     }
 
     const status = mapSubscriptionStatus(eventType, readString(args.payload, ["data", "status"]));
@@ -235,7 +239,11 @@ export const applyDodoWebhook = internalMutation({
       processingStatus: "processed",
       processedAt: now,
     });
-    return null;
+    return {
+      orgId,
+      status,
+      shouldSendSubscriptionActiveEmail: status === "active",
+    };
   },
 });
 

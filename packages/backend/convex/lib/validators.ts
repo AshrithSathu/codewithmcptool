@@ -90,6 +90,10 @@ export const organizationDoc = v.object({
   dodoCheckoutSessionId: v.optional(v.string()),
   dodoProductId: v.optional(v.string()),
   billingUpdatedAt: v.optional(v.number()),
+  subscriptionActiveEmailSentAt: v.optional(v.number()),
+  subscriptionActiveEmailLastAttemptAt: v.optional(v.number()),
+  subscriptionActiveEmailLastError: v.optional(v.string()),
+  subscriptionActiveEmailResendId: v.optional(v.string()),
 });
 
 export const membershipDoc = v.object({

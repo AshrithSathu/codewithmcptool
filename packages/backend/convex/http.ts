@@ -30,10 +30,13 @@ http.route({
     }
 
     const payload = JSON.parse(payloadText) as unknown;
-    await ctx.runMutation(internal.billing.applyDodoWebhook, {
+    const result = await ctx.runMutation(internal.billing.applyDodoWebhook, {
       webhookId: webhookId || crypto.randomUUID(),
       payload,
     });
+    if (result.shouldSendSubscriptionActiveEmail && result.orgId) {
+      await ctx.runAction(internal.emails.sendSubscriptionActiveEmail, { orgId: result.orgId });
+    }
 
     return jsonResponse({ ok: true, received: true });
   }),
