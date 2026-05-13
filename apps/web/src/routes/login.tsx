@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useAuth, useSignIn, useSignUp } from '@clerk/react'
-import { ArrowRight, CheckCircle2, Loader2, Mail } from 'lucide-react'
+import { useAuth, useClerk, useSignIn, useSignUp } from '@clerk/react'
+import { ArrowRight, CheckCircle2, Loader2 } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { Button } from '#components/ui/button'
 import { Input } from '#components/ui/input'
@@ -11,6 +11,7 @@ export const Route = createFileRoute('/login')({
 
 function LoginPage() {
   const { isLoaded, isSignedIn } = useAuth()
+  const { setActive } = useClerk()
   const signIn = useSignIn()
   const signUp = useSignUp()
   const navigate = useNavigate()
@@ -99,7 +100,7 @@ function LoginPage() {
         throw new Error('This account needs an additional verification step that is not enabled here yet.')
       }
 
-      assertNoClerkError(await signIn.signIn.finalize())
+      await setActive({ session: signIn.signIn.createdSessionId })
     } else {
       assertNoClerkError(await signUp.signUp.verifications.verifyEmailCode({ code: normalizedCode }))
 
@@ -107,7 +108,7 @@ function LoginPage() {
         throw new Error('Unable to complete sign-up with this code. Please try again.')
       }
 
-      assertNoClerkError(await signUp.signUp.finalize())
+      await setActive({ session: signUp.signUp.createdSessionId })
     }
 
     await navigate({ to: '/app', replace: true })
@@ -122,7 +123,7 @@ function LoginPage() {
   }
 
   return (
-    <main className="dark relative min-h-svh overflow-hidden bg-[#111214] text-foreground">
+    <main className="dark relative min-h-svh overflow-hidden bg-[#111214] font-[Switzer,'Geist_Variable',ui-sans-serif,system-ui,sans-serif] text-foreground">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(122,92,255,0.22),transparent_28%),radial-gradient(circle_at_80%_78%,rgba(67,192,140,0.14),transparent_24%)]" />
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
       <section className="relative mx-auto grid min-h-svh w-full max-w-6xl items-center px-5 py-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
@@ -153,8 +154,8 @@ function LoginPage() {
           <form onSubmit={handleSubmit} className="grid gap-7 rounded-[1.6rem] border border-white/10 bg-[#1d1e23] p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4">
               <div className="grid gap-3">
-                <span className="flex size-11 items-center justify-center rounded-2xl bg-white text-black shadow-lg shadow-white/10">
-                  <Mail className="size-5" />
+                <span className="flex size-11 items-center justify-center rounded-2xl bg-white text-2xl font-black leading-none tracking-[-0.12em] text-black shadow-lg shadow-white/10">
+                  C
                 </span>
                 <div className="grid gap-2">
                   <h2 className="text-3xl font-semibold tracking-[-0.05em] text-white">{title}</h2>
