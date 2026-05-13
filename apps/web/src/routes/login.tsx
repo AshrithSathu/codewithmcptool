@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useAuth, useClerk, useSignIn, useSignUp } from '@clerk/react'
-import { ArrowRight, CheckCircle2, Loader2 } from 'lucide-react'
+import { ArrowRight, Loader2 } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { Button } from '#components/ui/button'
 import { Input } from '#components/ui/input'
@@ -126,30 +126,7 @@ function LoginPage() {
     <main className="dark relative min-h-svh overflow-hidden bg-[#111214] font-[Switzer,'Geist_Variable',ui-sans-serif,system-ui,sans-serif] text-foreground">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(122,92,255,0.22),transparent_28%),radial-gradient(circle_at_80%_78%,rgba(67,192,140,0.14),transparent_24%)]" />
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-      <section className="relative mx-auto grid min-h-svh w-full max-w-6xl items-center px-5 py-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
-        <div className="hidden lg:grid lg:gap-8">
-          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-emerald-300" />
-            Private beta access
-          </div>
-          <div className="grid gap-5">
-            <h1 className="max-w-xl text-5xl font-semibold tracking-[-0.06em] text-white">
-              Your data tools, one secure MCP endpoint.
-            </h1>
-            <p className="max-w-lg text-lg leading-8 text-zinc-400">
-              Connect read-only database and product systems, issue scoped access, and keep every workspace behind verified email access.
-            </p>
-          </div>
-          <div className="grid max-w-md gap-3 text-sm text-zinc-300">
-            {['Email-code verification', 'Workspace-scoped access', 'No shared OAuth buttons'].map((item) => (
-              <div key={item} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3">
-                <CheckCircle2 className="size-4 text-emerald-300" />
-                {item}
-              </div>
-            ))}
-          </div>
-        </div>
-
+      <section className="relative mx-auto flex min-h-svh w-full items-center justify-center px-5 py-12">
         <div className="mx-auto w-full max-w-[460px] rounded-[2rem] border border-white/10 bg-[#18191d]/90 p-2 shadow-2xl shadow-black/40 backdrop-blur-xl">
           <form onSubmit={handleSubmit} className="grid gap-7 rounded-[1.6rem] border border-white/10 bg-[#1d1e23] p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4">
