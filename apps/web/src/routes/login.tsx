@@ -131,8 +131,21 @@ function LoginPage() {
           <form onSubmit={handleSubmit} className="grid gap-7 rounded-[1.6rem] border border-white/10 bg-[#1d1e23] p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4">
               <div className="grid gap-3">
-                <span className="flex size-11 items-center justify-center rounded-2xl bg-white text-2xl font-black leading-none tracking-[-0.12em] text-black shadow-lg shadow-white/10">
-                  C
+                <span className="flex size-11 items-center justify-center rounded-2xl bg-white text-black shadow-lg shadow-white/10">
+                  <svg aria-hidden="true" className="size-7" viewBox="0 0 28 28">
+                    <text
+                      dominantBaseline="central"
+                      fill="currentColor"
+                      fontFamily="Switzer, 'Geist Variable', ui-sans-serif, system-ui, sans-serif"
+                      fontSize="24"
+                      fontWeight="900"
+                      textAnchor="middle"
+                      x="14"
+                      y="14"
+                    >
+                      C
+                    </text>
+                  </svg>
                 </span>
                 <div className="grid gap-2">
                   <h2 className="text-3xl font-semibold tracking-[-0.05em] text-white">{title}</h2>
