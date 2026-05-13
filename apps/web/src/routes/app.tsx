@@ -14,20 +14,20 @@ function AppLayout() {
   const { isLoaded, isSignedIn, signOut } = useAuth()
   const { isLoading: isConvexLoading, isAuthenticated } = useConvexAuth()
   const { user } = useUser()
-  const [canShowAuthError, setCanShowAuthError] = useState(false)
+  const authHandoffKey = isLoaded && isSignedIn && !isAuthenticated ? (user?.id ?? 'signed-in') : null
+  const [expiredAuthHandoffKey, setExpiredAuthHandoffKey] = useState<string | null>(null)
+  const canShowAuthError = authHandoffKey !== null && expiredAuthHandoffKey === authHandoffKey
   useSyncCurrentUser()
 
   useEffect(() => {
-    setCanShowAuthError(false)
-
-    if (!isLoaded || !isSignedIn || isAuthenticated) return
+    if (!authHandoffKey) return
 
     const timeout = window.setTimeout(() => {
-      setCanShowAuthError(true)
+      setExpiredAuthHandoffKey(authHandoffKey)
     }, 5000)
 
     return () => window.clearTimeout(timeout)
-  }, [isAuthenticated, isLoaded, isSignedIn])
+  }, [authHandoffKey])
 
   if (!isLoaded || (isSignedIn && (isConvexLoading || !isAuthenticated) && !canShowAuthError)) {
     return (
