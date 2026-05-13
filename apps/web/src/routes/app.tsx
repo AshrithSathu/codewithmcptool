@@ -2,7 +2,7 @@ import { Link, Outlet, createFileRoute, useNavigate } from '@tanstack/react-rout
 import { useAuth, useUser } from '@clerk/react'
 import { useConvexAuth } from 'convex/react'
 import { LogOut } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '#components/ui/button'
 import { useSyncCurrentUser } from '#hooks/use-sync-current-user'
 
@@ -14,9 +14,22 @@ function AppLayout() {
   const { isLoaded, isSignedIn, signOut } = useAuth()
   const { isLoading: isConvexLoading, isAuthenticated } = useConvexAuth()
   const { user } = useUser()
+  const [canShowAuthError, setCanShowAuthError] = useState(false)
   useSyncCurrentUser()
 
-  if (!isLoaded || (isSignedIn && isConvexLoading)) {
+  useEffect(() => {
+    setCanShowAuthError(false)
+
+    if (!isLoaded || !isSignedIn || isAuthenticated) return
+
+    const timeout = window.setTimeout(() => {
+      setCanShowAuthError(true)
+    }, 5000)
+
+    return () => window.clearTimeout(timeout)
+  }, [isAuthenticated, isLoaded, isSignedIn])
+
+  if (!isLoaded || (isSignedIn && (isConvexLoading || !isAuthenticated) && !canShowAuthError)) {
     return (
       <main className="flex min-h-svh items-center justify-center px-5">
         <p className="text-sm text-muted-foreground">Checking session…</p>
