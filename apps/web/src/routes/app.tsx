@@ -16,7 +16,7 @@ function AppLayout() {
   const { user } = useUser()
   const authHandoffKey = isLoaded && isSignedIn && !isAuthenticated ? (user?.id ?? 'signed-in') : null
   const [expiredAuthHandoffKey, setExpiredAuthHandoffKey] = useState<string | null>(null)
-  const canShowAuthError = authHandoffKey !== null && expiredAuthHandoffKey === authHandoffKey
+  const shouldRecoverSession = authHandoffKey !== null && expiredAuthHandoffKey === authHandoffKey
   useSyncCurrentUser()
 
   useEffect(() => {
@@ -29,7 +29,17 @@ function AppLayout() {
     return () => window.clearTimeout(timeout)
   }, [authHandoffKey])
 
-  if (!isLoaded || (isSignedIn && (isConvexLoading || !isAuthenticated) && !canShowAuthError)) {
+  useEffect(() => {
+    if (!shouldRecoverSession) return
+
+    const sessionStorageKey = `comie:auth-recovery:${authHandoffKey}`
+    if (window.sessionStorage.getItem(sessionStorageKey) === '1') return
+
+    window.sessionStorage.setItem(sessionStorageKey, '1')
+    window.location.reload()
+  }, [authHandoffKey, shouldRecoverSession])
+
+  if (!isLoaded || (isSignedIn && (isConvexLoading || !isAuthenticated))) {
     return (
       <main className="flex min-h-svh items-center justify-center px-5">
         <p className="text-sm text-muted-foreground">Checking session…</p>
@@ -39,14 +49,6 @@ function AppLayout() {
 
   if (!isSignedIn || !user) {
     return <RedirectToLogin />
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <main className="flex min-h-svh items-center justify-center px-5">
-        <p className="text-sm text-muted-foreground">Unable to validate session. Sign out and try again.</p>
-      </main>
-    )
   }
 
   const email = user.primaryEmailAddress?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? ''

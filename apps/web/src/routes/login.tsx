@@ -123,8 +123,7 @@ function LoginPage() {
   }
 
   return (
-    <main className="dark relative min-h-svh overflow-hidden bg-[#111214] font-[Switzer,'Geist_Variable',ui-sans-serif,system-ui,sans-serif] text-foreground">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(122,92,255,0.22),transparent_28%),radial-gradient(circle_at_80%_78%,rgba(67,192,140,0.14),transparent_24%)]" />
+    <main className="dark relative min-h-svh overflow-hidden bg-black font-[Switzer,'Geist_Variable',ui-sans-serif,system-ui,sans-serif] text-foreground">
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
       <section className="relative mx-auto flex min-h-svh w-full items-center justify-center px-5 py-12">
         <div className="mx-auto w-full max-w-[460px] rounded-[2rem] border border-white/10 bg-[#18191d]/90 p-2 shadow-2xl shadow-black/40 backdrop-blur-xl">
