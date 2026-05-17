@@ -2,7 +2,7 @@ import { Link, Outlet, createFileRoute, useNavigate } from '@tanstack/react-rout
 import { useAuth, useUser } from '@clerk/react'
 import { useConvexAuth } from 'convex/react'
 import { LogOut } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Button } from '#components/ui/button'
 import { useSyncCurrentUser } from '#hooks/use-sync-current-user'
 
@@ -14,30 +14,7 @@ function AppLayout() {
   const { isLoaded, isSignedIn, signOut } = useAuth()
   const { isLoading: isConvexLoading, isAuthenticated } = useConvexAuth()
   const { user } = useUser()
-  const authHandoffKey = isLoaded && isSignedIn && !isAuthenticated ? (user?.id ?? 'signed-in') : null
-  const [expiredAuthHandoffKey, setExpiredAuthHandoffKey] = useState<string | null>(null)
-  const shouldRecoverSession = authHandoffKey !== null && expiredAuthHandoffKey === authHandoffKey
   useSyncCurrentUser()
-
-  useEffect(() => {
-    if (!authHandoffKey) return
-
-    const timeout = window.setTimeout(() => {
-      setExpiredAuthHandoffKey(authHandoffKey)
-    }, 5000)
-
-    return () => window.clearTimeout(timeout)
-  }, [authHandoffKey])
-
-  useEffect(() => {
-    if (!shouldRecoverSession) return
-
-    const sessionStorageKey = `comie:auth-recovery:${authHandoffKey}`
-    if (window.sessionStorage.getItem(sessionStorageKey) === '1') return
-
-    window.sessionStorage.setItem(sessionStorageKey, '1')
-    window.location.reload()
-  }, [authHandoffKey, shouldRecoverSession])
 
   if (!isLoaded || (isSignedIn && (isConvexLoading || !isAuthenticated))) {
     return (
