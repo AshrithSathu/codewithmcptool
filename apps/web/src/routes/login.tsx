@@ -112,7 +112,11 @@ function LoginPage() {
       await setActive({ session: signUp.signUp.createdSessionId })
     }
 
-    await navigate({ to: '/app', replace: true })
+    // Convex auth can occasionally lag behind Clerk's newly-created session during
+    // same-page SPA navigation, leaving users on the /app "Checking session…" screen
+    // until they manually reload. Do the reload intentionally after Clerk has made
+    // the session active so Convex initializes from the persisted session cookie.
+    window.location.replace('/app')
   }
 
   function switchMode(nextMode: 'sign-in' | 'sign-up') {
